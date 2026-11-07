@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verificação do layout de mensagens</title>
+<link rel="stylesheet" href="/dist/chat.css"><link rel="stylesheet" href="/dist/messages.css">
+<style>
+  body{padding:16px}header{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}header button{background:var(--raised);padding:8px 12px;font-size:12px}
+  #stage{max-width:800px;margin:auto}#messages{margin:0;max-height:480px;border:1px solid var(--border);border-radius:8px;background:var(--surface)}
+  #result{font:12px/1.6 monospace;white-space:pre-wrap;color:var(--link);max-width:800px;margin:12px auto}a{color:var(--link)}.virtual-row{display:flow-root}
+</style>
+<header aria-label="Cenários de verificação">
+  <button id="standard">Cenários completos</button><button id="history">Preparar histórico</button><button id="older">Carregar anteriores</button><button id="incoming">Receber mensagem</button>
+  <button id="window">Simular janela virtual</button><button id="zoom">Zoom simulado 200%</button><button id="light">Alternar tema</button>
+</header>
+<div id="stage"><section id="messages" class="messages" role="log" aria-label="Mensagens de teste"></section></div><pre id="result" role="status"></pre>
+<script type="module">
+  import { MessageList } from '/dist/message-list.js';
+  const root = document.querySelector('#messages'), result = document.querySelector('#result');
+  const ana = { id:'ana', name:'Ana', initials:'AN' }, bruno = { id:'bruno', name:'Bruno', initials:'BR' };
+  const item = (id, minute, changes={}) => ({ id, author:ana, contextId:'canal:geral', createdAt:`2026-11-06T12:${String(minute).padStart(2,'0')}:00Z`, text:'Olá, comunidade!', ...changes });
+  const list = new MessageList(root, {
+    timeZone:'America/Sao_Paulo',
+    renderContent(message) {
+      const content=document.createElement('div');content.className='rich-text';
+      if(message.link){const link=document.createElement('a');link.href='https://example.com/';link.textContent=message.link;content.append(link);}
+      else content.textContent=message.text;
+      return content;
+    },
+    renderAttachments(message) {
+      if(!message.attachment)return null;
+      const group=document.createElement('div');group.className='message-files';
+      const card=document.createElement('span');card.className='attachment';card.textContent=message.attachment;group.append(card);return group;
+    },
+  });
+  function report(text=''){result.textContent=text;}
+  function standard(){
+    list.replace([
+      item('short',0),item('continuation',1,{text:'Uma segunda mensagem do mesmo autor.'}),
+      item('multiline',2,{text:'Uma mensagem com várias linhas.\nA segunda linha preserva o mesmo recuo.\nA altura acompanha o conteúdo.'}),
+      item('other',3,{author:bruno,text:'Outro autor inicia um novo grupo.'}),
+      item('reply',4,{author:bruno,replyTo:{id:'short',authorName:'Ana',text:'Olá, comunidade!'},text:'Esta resposta inicia seu próprio grupo.'}),
+      item('attachments',5,{author:bruno,text:'Arquivo e reações alinhados.',attachment:'documento-da-comunidade.pdf · 24 KB',reactions:[{emoji:'💜',count:3},{emoji:'👍',count:2}]}),
+      item('gap',16,{text:'Uma pausa de onze minutos inicia outro grupo.'}),
+      item('long-name',17,{author:{id:'long',name:'NomeDeAutorMuitoExtensoSemEspacos'.repeat(5)},text:'O nome e o texto quebram dentro da largura disponível.',link:'https://example.com/'+ 'caminho-extenso-sem-espacos/'.repeat(12)}),
+      item('next-day',0,{createdAt:'2026-11-07T12:00:00Z',text:'Um novo dia também inicia um grupo.'}),
+    ]);root.scrollTop=0;report('Cenários: curta, continuação, várias linhas, autor, resposta, anexo, reações, intervalo, nome/link longos e dia.');
+  }
+  document.querySelector('#standard').onclick=standard;
+  document.querySelector('#history').onclick=()=>{
+    list.replace(Array.from({length:30},(_,index)=>item(`history-${index+20}`,20+index,{text:`Mensagem ${index+20}`})));
+    root.scrollTop=150;report('Histórico preparado.');
+  };
+  document.querySelector('#older').onclick=()=>{
+    const anchor=[...root.querySelectorAll('.message')].find(row=>row.getBoundingClientRect().bottom>=root.getBoundingClientRect().top);
+    const before=anchor?.getBoundingClientRect().top;
+    list.prepend(Array.from({length:20},(_,index)=>item(`history-${index}`,index,{text:`Mensagem ${index}`})));
+    report(`Deslocamento da mensagem visível após carregar anteriores: ${anchor ? (anchor.getBoundingClientRect().top-before).toFixed(2) : '—'} px`);
+  };
+  document.querySelector('#incoming').onclick=()=>{
+    const before=root.scrollTop;
+    list.append([item(crypto.randomUUID(),59,{text:'Mensagem recebida enquanto o histórico está sendo lido.'})]);
+    report(`Deslocamento da rolagem ao receber mensagem: ${(root.scrollTop-before).toFixed(2)} px`);
+  };
+  document.querySelector('#window').onclick=()=>{
+    list.replace([item('visible-first',1),item('visible-next',2)],{previousMessage:item('outside-window',0)});
+    [...root.children].forEach(row=>{const wrapper=document.createElement('div');wrapper.className='virtual-row';row.before(wrapper);wrapper.append(row);});
+    report('Duas mensagens em contêineres separados; ambas continuam o grupo anterior à janela.');
+  };
+  document.querySelector('#zoom').onclick=()=>{
+    const stage=document.querySelector('#stage'), on=stage.style.zoom!=='2';
+    stage.style.zoom=on?'2':'';stage.style.width=on?'50%':'';report(on?'Zoom CSS de 200% (simulação).':'Zoom padrão.');
+  };
+  document.querySelector('#light').onclick=()=>document.body.classList.toggle('light');
+  standard();
+</script></html>

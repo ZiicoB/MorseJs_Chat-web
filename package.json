@@ -1,0 +1,12 @@
+{
+  "name": "tottem-chat-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node --check dist/chat.js && node --check dist/message-list.js && node --check dist/image-viewer.js && node --check server.mjs",
+    "test": "node --test tests/message-grouping.test.js"
+  },
+  "engines": { "node": ">=20" }
+}
