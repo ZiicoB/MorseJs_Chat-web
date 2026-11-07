@@ -111,8 +111,8 @@ const characterSegments = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' 
 function updateCounter() {
   const count = [...characterSegments.segment(messageText())].length;
   const counter = $('#character-count');
-  counter.hidden = count <= 250;
-  counter.textContent = count > 250 ? `${count.toLocaleString('pt-BR')} caracteres` : '';
+  counter.hidden = count < 1000;
+  counter.textContent = count >= 1000 ? `${count.toLocaleString('pt-BR')} caracteres` : '';
 }
 function setButtonState(button, values) {
   const all = values.length > 0 && values.every(Boolean);
