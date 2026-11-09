@@ -8,7 +8,7 @@
   #result{font:12px/1.6 monospace;white-space:pre-wrap;color:var(--link);max-width:800px;margin:12px auto}a{color:var(--link)}.virtual-row{display:flow-root}
 </style>
 <header aria-label="Cenários de verificação">
-  <button id="standard">Cenários completos</button><button id="history">Preparar histórico</button><button id="older">Carregar anteriores</button><button id="incoming">Receber mensagem</button>
+  <button id="standard">Cenários completos</button><button id="links">Cards de Prévia e Imagens</button><button id="history">Preparar histórico</button><button id="older">Carregar anteriores</button><button id="incoming">Receber mensagem</button>
   <button id="window">Simular janela virtual</button><button id="zoom">Zoom simulado 200%</button><button id="light">Alternar tema</button>
 </header>
 <div id="stage"><section id="messages" class="messages" role="log" aria-label="Mensagens de teste"></section></div><pre id="result" role="status"></pre>
@@ -44,6 +44,14 @@
       item('next-day',0,{createdAt:'2026-11-07T12:00:00Z',text:'Um novo dia também inicia um grupo.'}),
     ]);root.scrollTop=0;report('Cenários: curta, continuação, várias linhas, autor, resposta, anexo, reações, intervalo, nome/link longos e dia.');
   }
+    document.querySelector('#links').onclick=()=>{
+    list.replace([
+      item('yt-preview',0,{text:'Confira este vídeo no YouTube: https://www.youtube.com/watch?v=dQw4w9WgXcQ'}),
+      item('gh-preview',1,{text:'Repositório GitHub: https://github.com/facebook/react'}),
+      item('web-preview',2,{text:'Portal web: https://developer.mozilla.org/pt-BR/'}),
+      item('img-preview',3,{text:'Imagem enviada no chat (máx 320x320px):',html:'<p>Logo do MorseJS:</p><img src="/dist/morsejs.png" alt="MorseJS">'}),
+    ]);root.scrollTop=0;report('Cenários: Card de vídeo YouTube, Card do GitHub, Card Web e Imagem limitada a 320x320px.');
+  };
   document.querySelector('#standard').onclick=standard;
   document.querySelector('#history').onclick=()=>{
     list.replace(Array.from({length:30},(_,index)=>item(`history-${index+20}`,20+index,{text:`Mensagem ${index+20}`})));

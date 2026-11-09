@@ -66,6 +66,17 @@
     <div class="demo-note"><span class="demo-dot"></span>Prévia do compositor <span>·</span> Mensagens enviadas ficam apenas nesta página.</div>
   </main>
   <input id="file-input" type="file" multiple hidden>
+  <dialog id="attach-dialog" aria-labelledby="attach-dialog-title">
+    <form id="attach-form">
+      <header class="dialog-header"><h2 id="attach-dialog-title">Anexar por link</h2><button type="button" class="icon-button" data-close aria-label="Fechar" data-icon="close"></button></header>
+      <div class="dialog-fields">
+        <label for="attach-url">URL do arquivo, vídeo ou site (HTTP/HTTPS)</label>
+        <input id="attach-url" type="url" placeholder="https://exemplo.com/..." required autocomplete="off">
+        <p id="attach-dialog-error" class="notice error" style="margin:0" role="alert"></p>
+      </div>
+      <footer class="dialog-footer"><button type="button" data-close>Cancelar</button><button type="submit" class="primary">Adicionar anexo</button></footer>
+    </form>
+  </dialog>
   <dialog id="insert-dialog" aria-labelledby="dialog-title">
     <form id="insert-form">
       <header class="dialog-header"><h2 id="dialog-title">Inserir código</h2><button type="button" class="icon-button" data-close aria-label="Fechar" data-icon="close"></button></header>

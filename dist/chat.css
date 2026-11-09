@@ -78,7 +78,7 @@ body{display:flex!important;flex-direction:column!important;height:100svh!import
 .page-header{flex-shrink:0;width:100%;max-width:1240px;margin:0 auto;padding:16px 40px}
 .channel-heading{flex-shrink:0;max-width:1112px;width:min(1112px,calc(100% - 80px));margin:0 auto 12px!important;padding:0 8px}
 .chat-shell{flex:1 1 0%!important;min-height:0!important;height:auto!important;width:min(1112px,calc(100% - 80px))!important;margin:0 auto!important;display:flex!important;flex-direction:column!important;justify-content:flex-end!important}
-.messages{flex:1 1 auto;min-height:0;max-height:none;margin:0 0 12px;overflow-y:auto}
+.messages{flex:1 1 auto;min-height:0;max-height:none;margin:0 0 4px;padding-bottom:2px;overflow-y:auto}
 .compose-area{position:relative;width:min(1112px,100%)!important;margin:auto auto 0!important;flex-shrink:0!important}
 .compose-area .composer{min-height:110px}
 .demo-note{margin:10px auto 8px;flex-shrink:0}
@@ -118,3 +118,12 @@ body{display:flex!important;flex-direction:column!important;height:100svh!import
   .composer .toolbar .icon-button{width:34px;height:34px;min-width:34px;min-height:34px;border-radius:8px}
   .composer .icon{width:20px;height:20px}
 }
+
+
+.attachment-tool.spoiler-active,
+.attachment-tool.spoiler[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.attachment-image-static{display:flex;align-items:center;justify-content:center;padding:0;border-radius:10px;min-width:0;flex-shrink:0}
+.type-icon.is-video{width:34px;height:34px;border-radius:8px;background:#e06464;color:#fff}
+.type-icon.is-video .icon{width:22px;height:22px}
+.type-icon.is-site{width:34px;height:34px;border-radius:8px;background:#529cca;color:#fff}
+.type-icon.is-site .icon{width:22px;height:22px}

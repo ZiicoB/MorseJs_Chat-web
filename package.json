@@ -8,5 +8,7 @@
     "check": "node --check dist/chat.js && node --check dist/message-list.js && node --check dist/image-viewer.js && node --check server.mjs",
     "test": "node --test tests/message-grouping.test.js"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

@@ -23,6 +23,8 @@ const icons = {
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   upload: '<path d="M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9M12 12v9M8.5 15.5 12 12l3.5 3.5"/>',
   file: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8Z"/><path d="M14 3v5h5"/>',
+  video: '<rect x="2" y="4" width="15" height="16" rx="2"/><path d="m22 7-5 5 5 5V7z"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
 };
 function icon(name) { return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || ''}</svg>`; }
 document.querySelectorAll('[data-icon]').forEach(button => { button.innerHTML = icon(button.dataset.icon); });
@@ -347,9 +349,16 @@ editor.addEventListener('paste', event => {
   event.preventDefault();
   const incoming = [...event.clipboardData.files];
   if (incoming.length) { addFiles(incoming); return; }
-  const html = event.clipboardData.getData('text/html');
-  if (html) command('insertHTML', sanitizeHTML(html));
-  else command('insertText', event.clipboardData.getData('text/plain'));
+  const plainText = event.clipboardData.getData('text/plain') || '';
+  const trimmed = plainText.trim();
+  if (/^https?:\/\/\S+$/i.test(trimmed)) {
+    try {
+      addLinkAttachment(trimmed);
+      return;
+    } catch {}
+  }
+  // Insere texto limpo sem duplicar espaçamentos nem importar quebras de parágrafo HTML indesejadas
+  command('insertText', plainText);
 });
 editor.addEventListener('beforeinput', event => {
   if (awaitingNextMessage && event.inputType.startsWith('format')) event.preventDefault();
@@ -444,7 +453,14 @@ function openCodeDialog() {
   $('#insert-dialog').showModal(); $('#code-text').focus();
 }
 $('#code').onclick = openCodeDialog;
-document.querySelectorAll('[data-close]').forEach(button => { button.onclick = () => { $('#insert-dialog').close(); restore(); }; });
+document.querySelectorAll('[data-close]').forEach(button => {
+  button.onclick = () => {
+    const dlg = button.closest('dialog');
+    if (dlg) dlg.close();
+    else $('#insert-dialog').close();
+    restore();
+  };
+});
 $('#insert-dialog').addEventListener('cancel', () => { setTimeout(restore, 0); });
 $('#insert-form').addEventListener('submit', event => {
   event.preventDefault();
@@ -510,13 +526,30 @@ function isText(file) { return file.size <= 1024 * 1024 && (file.type.startsWith
 function element(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
 function toolButton(name, label, className) { const button = element('button', `attachment-tool ${className}`); button.type = 'button'; button.innerHTML = icon(name); button.setAttribute('aria-label', label); button.title = label; return button; }
 function typeIcon(file) {
+  if (file && file.embed) {
+    const badge = element('span', file.embed.kind === 'video' ? 'type-icon is-video' : 'type-icon is-site');
+    badge.innerHTML = icon(file.embed.kind === 'video' ? 'video' : 'link');
+    return badge;
+  }
   const badge = element('span', isImage(file) ? 'type-icon is-image' : 'type-icon');
   badge.innerHTML = icon(isImage(file) ? 'image' : 'file');
   if (!isImage(file)) badge.append(element('b', '', extensionLabel(file)));
   return badge;
 }
 function filePreview(item) {
-  if (isImage(item.file)) { const image = element('img', 'attachment-thumb'); image.src = item.url; image.alt = ''; return image; }
+  const thumbSrc = item.previewUrl || (item.file && item.file.embed && item.file.embed.thumbnail) || (isImage(item.file) ? item.url : null);
+  if (thumbSrc) {
+    const image = element('img', 'attachment-thumb');
+    image.src = thumbSrc;
+    image.alt = (item.file && item.file.name) || '';
+    image.onerror = () => {
+      // Se falhar o carregamento da imagem remota, substitui por ícone vetorial limpo
+      const fallback = element('span', 'file-preview');
+      fallback.innerHTML = icon(item.file && item.file.embed && item.file.embed.kind === 'video' ? 'video' : 'link');
+      if (image.parentElement) image.replaceWith(fallback);
+    };
+    return image;
+  }
   const preview = element('span', 'file-preview'); preview.innerHTML = icon('file');
   preview.append(element('span', 'file-badge', extensionLabel(item.file)));
   return preview;
@@ -567,13 +600,23 @@ function renderAttachments() {
   if (!files.length) return;
   const add = element('button', 'attachment-drop'); add.type = 'button'; add.disabled = files.length >= maxFiles;
   add.innerHTML = icon('upload');
-  add.append(element('strong', '', files.length >= maxFiles ? 'Limite atingido' : 'Adicionar arquivos'), element('small', '', files.length >= maxFiles ? `Até ${maxFiles} arquivos por mensagem` : 'ou arraste e solte aqui'));
-  add.onclick = () => $('#file-input').click();
+  add.append(element('strong', '', files.length >= maxFiles ? 'Limite atingido' : 'Adicionar link'), element('small', '', files.length >= maxFiles ? `Até ${maxFiles} arquivos por mensagem` : 'Inserir link HTTP/HTTPS'));
+  add.onclick = () => openAttachDialog();
   list.append(add);
   files.forEach((item, index) => {
     const card = element('div', 'attachment-card'); card.setAttribute('role', 'group'); card.setAttribute('aria-label', item.file.name);
+    if (item.spoiler) card.classList.add('is-spoiler');
     const top = element('div', 'attachment-top');
-    const view = toolButton('eye', `Visualizar ${item.file.name}`, 'view'); view.onclick = () => openPreview(item);
+    const spoiler = toolButton('eye', 'Marcar spoiler', 'spoiler');
+    if (item.spoiler) spoiler.classList.add('spoiler-active');
+    spoiler.setAttribute('aria-pressed', String(Boolean(item.spoiler)));
+    spoiler.onclick = () => {
+      item.spoiler = !item.spoiler;
+      spoiler.classList.toggle('spoiler-active', item.spoiler);
+      spoiler.setAttribute('aria-pressed', String(item.spoiler));
+      card.classList.toggle('is-spoiler', item.spoiler);
+      update();
+    };
     const remove = toolButton('trash', `Remover ${item.file.name}`, 'remove');
     remove.onclick = () => {
       releaseItem(item); files = files.filter(file => file !== item); renderAttachments(); update();
@@ -585,10 +628,15 @@ function renderAttachments() {
       const open = element('button', 'attachment-image'); open.type = 'button';
       open.setAttribute('aria-label', `Editar imagem ${item.file.name}`); open.append(preview);
       open.onclick = () => openPreview(item); preview = open;
+    } else {
+      const wrap = element('div', 'attachment-image-static');
+      wrap.append(preview);
+      preview = wrap;
     }
-    top.append(view, preview, remove);
+    top.append(spoiler, preview, remove);
     const info = element('div', 'attachment-info'); const text = element('span', 'attachment-text');
-    text.append(element('span', 'attachment-name', item.file.name), element('small', '', sizeLabel(item.file.size)));
+    const label = item.file && item.file.embed ? (item.file.embed.kind === 'video' ? 'Vídeo' : 'Site') : (isImage(item.file) ? 'Imagem' : sizeLabel(item.file.size));
+    text.append(element('span', 'attachment-name', item.file.name), element('small', '', label));
     info.append(typeIcon(item.file), text);
     card.append(top, info); list.append(card);
   });
@@ -603,7 +651,122 @@ function addFiles(incoming) {
   renderAttachments(); update();
   notify(rejected.length ? `Não foi possível anexar: ${rejected.join(', ')}. Limite de 5 arquivos, com até 10 MB cada.` : 'Anexos adicionados. Eles ficam disponíveis durante esta sessão.', rejected.length > 0);
 }
-$('#attach').onclick = () => $('#file-input').click();
+
+function parseLinkEmbed(urlStr) {
+  try {
+    const u = new URL(urlStr);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtu.be') {
+      let videoId = '';
+      if (host === 'youtu.be') videoId = u.pathname.slice(1).split(/[?#&]/)[0];
+      else if (u.pathname === '/watch') videoId = u.searchParams.get('v') || '';
+      else if (u.pathname.startsWith('/embed/') || u.pathname.startsWith('/shorts/')) videoId = u.pathname.split('/')[2] || '';
+      return {
+        kind: 'video',
+        siteName: 'YouTube',
+        title: videoId ? ('Vídeo do YouTube (' + videoId + ')') : 'Vídeo do YouTube',
+        description: 'Assista no YouTube.',
+        thumbnail: videoId ? ('https://img.youtube.com/vi/' + videoId + '/hqdefault.jpg') : '',
+        url: u.href,
+        className: 'link-preview-card--youtube'
+      };
+    }
+    if (host === 'github.com') {
+      const parts = u.pathname.replace(/^\/+/, '').split('/').filter(Boolean);
+      let title = 'GitHub';
+      let description = 'Explore projetos e código aberto no GitHub.';
+      let image = '';
+      if (parts.length >= 2) {
+        const repo = parts[0] + '/' + parts[1];
+        title = repo + (parts.length > 2 ? (' · ' + parts.slice(2).join('/')) : '');
+        description = 'Repositório ' + repo + ' no GitHub. Código-fonte, commits e colaboração.';
+        image = 'https://opengraph.githubassets.com/1/' + repo;
+      } else if (parts.length === 1) {
+        title = parts[0] + ' · GitHub';
+        description = 'Perfil de ' + parts[0] + ' no GitHub.';
+        image = 'https://github.com/' + parts[0] + '.png';
+      }
+      return {
+        kind: 'site',
+        siteName: 'GitHub',
+        title,
+        description,
+        thumbnail: image,
+        url: u.href,
+        className: 'link-preview-card--github'
+      };
+    }
+    const cleanPath = u.pathname !== '/' ? u.pathname.replace(/\/+$/, '') : '';
+    const namePart = cleanPath ? cleanPath.split('/').pop().replace(/[-_]/g, ' ') : host;
+    const title = namePart ? (namePart.charAt(0).toUpperCase() + namePart.slice(1) + ' — ' + host) : host;
+    return {
+      kind: 'site',
+      siteName: host,
+      title,
+      description: 'Acesse ' + host + ' para conferir o conteúdo completo.',
+      thumbnail: '',
+      url: u.href,
+      className: 'link-preview-card--web'
+    };
+  } catch {
+    return null;
+  }
+}
+
+function addLinkAttachment(rawUrl) {
+  if (sending || files.length >= maxFiles) return;
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+    throw new Error('Por enquanto só aceitamos links HTTP/HTTPS.');
+  }
+  const safe = safeURL(trimmed);
+  if (!safe || (!safe.startsWith('http://') && !safe.startsWith('https://'))) {
+    throw new Error('Por enquanto só aceitamos links HTTP/HTTPS.');
+  }
+  const isImg = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)($|\?)/i.test(safe);
+  const embed = isImg ? null : parseLinkEmbed(safe);
+  const pathname = new URL(safe).pathname.replace(/\/+$/, '');
+  const filename = pathname.split('/').pop()?.split('?')[0] || (isImg ? 'imagem.png' : new URL(safe).hostname);
+  const fileObj = {
+    name: isImg ? filename : ((embed && embed.title) || filename),
+    size: 0,
+    type: isImg ? 'image/png' : (embed && embed.kind === 'video' ? 'video/mp4' : 'text/html'),
+    embed,
+    isLink: true
+  };
+  files.push({
+    file: fileObj,
+    url: safe,
+    spoiler: false,
+    isLink: true
+  });
+  renderAttachments();
+  update();
+  notify('Link adicionado aos anexos.');
+}
+
+function openAttachDialog() {
+  closePanels();
+  $('#attach-url').value = '';
+  $('#attach-dialog-error').textContent = '';
+  $('#attach-dialog').showModal();
+  $('#attach-url').focus();
+}
+
+$('#attach').onclick = () => openAttachDialog();
+$('#attach-dialog')?.addEventListener('click', event => {
+  if (event.target === $('#attach-dialog')) $('#attach-dialog').close();
+});
+$('#attach-form')?.addEventListener('submit', event => {
+  event.preventDefault();
+  try {
+    addLinkAttachment($('#attach-url').value);
+    $('#attach-dialog').close();
+  } catch (err) {
+    $('#attach-dialog-error').textContent = err.message;
+  }
+});
+
 $('#file-input').onchange = event => {
   const incoming = [...event.target.files];
   addFiles(incoming);
@@ -617,23 +780,50 @@ function renderMessageAttachments(attachments) {
   if (attachments.length) {
     const group = document.createElement('div'); group.className = 'message-files';
     attachments.forEach(item => {
-      const link = document.createElement('a'); link.href = item.url; link.download = item.file.name; link.className = 'attachment';
-      if (imageTypes.has(item.file.type)) {
-        const image = document.createElement('img'); image.src = item.url; image.alt = item.file.name; link.append(image);
-        link.setAttribute('aria-label', `Editar imagem ${item.file.name}`);
-        link.onclick = event => { event.preventDefault(); openPreview(item); };
+      if (item.file && item.file.embed) return;
+      const isImg = imageTypes.has(item.file ? item.file.type : '') || (item.file && /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)($|\?)/i.test(item.file.name || ''));
+      if (isImg) {
+        const link = document.createElement('a'); link.href = item.url;
+        link.className = 'attachment attachment-image-link';
+        const image = document.createElement('img'); image.className = 'chat-image'; image.src = item.url; image.alt = (item.file && item.file.name) || '';
+        link.append(image);
+        link.setAttribute('aria-label', 'Imagem ' + ((item.file && item.file.name) || ''));
+        link.onclick = event => {
+          event.preventDefault();
+          if (window.chatImageEditor) {
+            window.chatImageEditor.open({
+              src: item.url,
+              name: (item.file && item.file.name) || 'Imagem',
+              readOnly: true
+            });
+          }
+        };
+        group.append(link);
+      } else {
+        const link = document.createElement('a'); link.href = item.url; link.className = 'attachment attachment-file';
+        link.target = '_blank'; link.rel = 'noopener noreferrer';
+        if (!item.isLink && item.file && item.file.name) link.download = item.file.name;
+        link.textContent = ((item.file && item.file.name) || 'Link') + (item.file && item.file.size ? ' · ' + sizeLabel(item.file.size) : '');
+        group.append(link);
       }
-      else link.textContent = `${item.file.name} · ${sizeLabel(item.file.size)}`;
-      group.append(link);
-    }); return group;
+    });
+    return group.hasChildNodes() ? group : null;
   }
   return null;
 }
+
+function formatMentionsInHTML(html) {
+  if (!html) return '';
+  return html.replace(/@([A-Za-z0-9_À-ÿ-]+)/gu, (match, username) => {
+    return '<span class="mention-tag" data-mention="' + username + '">@' + username + '</span>';
+  });
+}
+
 const messageHistory = new MessageList($('#messages'), {
   renderContent(message) {
     const content = element('div', 'rich-text');
-    if (message.html) content.innerHTML = sanitizeHTML(message.html, false);
-    else content.textContent = message.text || '';
+    const raw = message.html ? sanitizeHTML(message.html, false) : escapeHTML(message.text || '');
+    content.innerHTML = formatMentionsInHTML(raw);
     return content;
   },
   renderAttachments(message) { return renderMessageAttachments(message.attachments || []); },
@@ -699,3 +889,24 @@ window.chatComposer = Object.freeze({
   focus() { editor.focus(); },
 });
 loadDraft();
+
+
+// Delegação de clique para imagens no chat (tanto anexos quanto cards/conteúdo)
+document.addEventListener('click', event => {
+  const target = event.target;
+  // Se for imagem dentro do histórico de mensagens (#messages), ignorando cards de links e vídeos
+  if (target && target.tagName === 'IMG' && target.closest('#messages') && !target.closest('.link-preview-card, .link-previews')) {
+    const src = target.currentSrc || target.src;
+    if (src) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (window.chatImageEditor) {
+        window.chatImageEditor.open({
+          src,
+          name: target.alt || 'Visualização da imagem',
+          readOnly: true
+        });
+      }
+    }
+  }
+}, true);

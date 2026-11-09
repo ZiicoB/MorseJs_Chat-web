@@ -37,7 +37,7 @@ function setIcon(button, name) { if (button && button.dataset.icon !== name) { b
   const dialog=document.createElement('dialog');dialog.id='image-viewer';
   dialog.setAttribute('aria-labelledby','image-viewer-title');
   const button=(id,label,name)=>`<button type="button" id="${id}" aria-label="${label}" data-tooltip="${label}">${icon(name)}</button>`;
-  dialog.innerHTML=`<div class="viewer-header"><strong id="image-viewer-title">Visualizar imagem</strong><div class="viewer-controls">${button('zoom-out','Diminuir zoom','minus')}<output id="zoom-value">100%</output>${button('zoom-in','Aumentar zoom','plus')}${button('zoom-fit','Ajustar à janela','fit')}<button type="button" id="mark-toggle" aria-pressed="false">${icon('pen')}<span>Marcação</span></button></div><div class="viewer-actions">${button('image-close','Fechar imagem','close')}</div></div>
+  dialog.innerHTML=`<div class="viewer-header"><strong id="image-viewer-title" style="display:none">Visualizar imagem</strong><div class="viewer-controls">${button('zoom-out','Diminuir zoom','minus')}<output id="zoom-value">100%</output>${button('zoom-in','Aumentar zoom','plus')}${button('zoom-fit','Ajustar à janela','fit')}<button type="button" id="mark-toggle" aria-pressed="false">${icon('pen')}<span>Marcação</span></button></div><div class="viewer-actions">${button('image-close','Fechar imagem','close')}</div></div>
   <div class="viewer-viewport" tabindex="0" aria-label="Imagem ampliada. Use os botões para zoom e arraste para deslocar."><div class="viewer-stage"><img alt="" draggable="false"><svg class="viewer-overlay" xmlns="${NS}"></svg></div></div>
   <div class="viewer-footer"><span class="viewer-footer-spacer" aria-hidden="true"></span><button type="button" id="image-copy-link">${icon('link')}<span>Copiar link</span></button><div class="viewer-footer-actions"><button type="button" id="image-save" class="primary">Salvar</button><button type="button" id="image-cancel">Cancelar</button></div></div>
   <div id="annotation-toolbar" role="toolbar" aria-label="Ferramentas de marcação" hidden><span class="annotation-grip" aria-label="Mover barra de marcação" role="button" tabindex="0">⠿</span>${['select','pen','text','shapes'].map((name,i)=>`<button type="button" data-tool="${name}" aria-label="${['Selecionar marcação','Desenho livre','Inserir texto','Formas'][i]}" data-tooltip="${['Selecionar marcação','Desenho livre','Inserir texto','Formas'][i]}" aria-pressed="false">${icon(name)}</button>`).join('')}<label class="annotation-size"><input id="annotation-size" type="range" min="2" max="20" step="1" value="4" aria-label="Tamanho da marcação"><output id="annotation-size-value" for="annotation-size">4 px</output></label><button type="button" id="annotation-color" class="annotation-color" aria-label="Cor da marcação" data-tooltip="Cor da marcação"><span></span></button><button type="button" data-tool="erase" aria-label="Apagar marcação" data-tooltip="Apagar marcação" aria-pressed="false">${icon('erase')}</button><span class="annotation-divider"></span>${button('annotation-undo','Desfazer marcação','undo')}${button('annotation-redo','Refazer marcação','redo')}<span class="annotation-divider"></span>${button('annotation-done','Fechar marcação','close')}</div>
@@ -249,6 +249,19 @@ function setIcon(button, name) { if (button && button.dataset.icon !== name) { b
     catch{$('#viewer-status').textContent='Não foi possível copiar o link. Copie pela barra de endereço.';}
   };
   $('#pending-save').onclick=apply;$('#pending-discard').onclick=close;$('#pending-back').onclick=()=>{$('#image-pending').hidden=true;$('#image-close').focus();};
+  dialog.addEventListener('click', event => {
+    // Se o clique for direto no backdrop do dialog (fora do conteúdo)
+    const rect = dialog.getBoundingClientRect();
+    const isInDialog = (
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom
+    );
+    if (!isInDialog || event.target === dialog) {
+      requestClose();
+    }
+  });
   dialog.addEventListener('cancel',event=>{event.preventDefault();if(!$('#image-pending').hidden){$('#image-pending').hidden=true;return;}requestClose();});
   dialog.addEventListener('keydown',event=>{
     if(event.target.matches('input,textarea,select'))return;
@@ -261,16 +274,27 @@ function setIcon(button, name) { if (button && button.dataset.icon !== name) { b
     if(dialog.open||opening)return;
     opening=true;
     try{
-      const image=new Image();image.src=value.src;await image.decode();
+      const image = new Image();
+      await new Promise(resolve => {
+        image.onload = () => resolve();
+        image.onerror = () => resolve();
+        image.src = value.src;
+      });
       asset=value;sourceImage=image;originFocus=document.activeElement;
       const saved=value.annotations;items=Array.isArray(saved?.items)?copy(saved.items):[];
-      width=image.naturalWidth;height=image.naturalHeight;
+      width = image.naturalWidth || 800;
+      height = image.naturalHeight || 600;
       items.forEach(item=>{if(item.type==='text')item.fontSize=sizeOf(item);else item.strokeSize=sizeOf(item);});
       original=JSON.stringify(items);history=[original];index=0;selected=null;gesture=null;
       $('#image-pending').hidden=true;$('#viewer-status').textContent='';
       $('#image-viewer-title').textContent=value.name||'Visualizar imagem';
       photo.src=image.src;photo.alt=value.name||'';
       previousOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
+      const readOnly = value.readOnly === true;
+      dialog.classList.toggle('viewer-readonly', readOnly);
+      $('#mark-toggle').hidden = readOnly;
+      $('#image-save').hidden = readOnly;
+      $('#image-cancel').hidden = readOnly;
       dialog.showModal();setMarking(false);tools.removeAttribute('style');fit(true);$('#image-close').focus();
     }catch{document.dispatchEvent(new CustomEvent('chat:image-error'));}
     finally{opening=false;}
