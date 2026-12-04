@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-demo/
+*.log
+
+# Arquivos locais (prompt da tarefa e configuração do Claude Code)
+prompt-morsejs-chat.md
+.claude/

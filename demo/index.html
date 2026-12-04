@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" type="image/png" sizes="32x32" href="/five_morsejs.png">
+  <link rel="icon" type="image/png" sizes="256x256" href="/morsejs.png">
+  <title>TottemCamp · Prévia do compositor</title>
+  <script>
+    // Aplica o tema salvo antes de desenhar, sem piscar.
+    try { if (localStorage.getItem('tottem-demo:tema') === 'claro') document.documentElement.classList.add('light'); } catch { /* sem armazenamento */ }
+  </script>
+  <script type="module" src="./demo.ts"></script>
+</head>
+<body>
+  <header class="page-header">
+    <a class="brand" href="./" aria-label="TottemCamp Chat">
+      <img class="brand-logo" src="/morsejs.png" alt="" width="32" height="32">
+      TOTTEMCAMP <span class="brand-divider">/</span><span class="brand-section">CHAT</span>
+    </a>
+    <button id="theme" class="page-button" type="button" aria-pressed="false">Tema claro</button>
+  </header>
+
+  <div class="layout">
+    <main class="chat-shell">
+      <div class="channel-heading">
+        <div class="channel-icon" aria-hidden="true">#</div>
+        <div><h1>geral</h1><p>Um espaço para a sua comunidade.</p></div>
+        <span class="channel-label">CANAL DA COMUNIDADE</span>
+      </div>
+      <section id="messages" class="messages" role="log" aria-label="Mensagens de demonstração" aria-live="polite" hidden></section>
+      <p id="typing" class="typing" role="status"></p>
+      <section class="compose-area" aria-label="Escrever mensagem">
+        <div id="composer"></div>
+        <div class="composer-footer">
+          <span><kbd>Enter</kbd> para enviar <span class="footer-dot">·</span> <kbd>Shift + Enter</kbd> para nova linha</span>
+          <span id="draft-status" role="status">Rascunho neste navegador</span>
+        </div>
+      </section>
+
+      <section class="demo-tools" aria-label="Ferramentas da demonstração">
+        <h2>Ferramentas da demonstração</h2>
+        <div class="demo-tools-row">
+          <button id="sample-image" class="page-button" type="button">Anexar imagem de exemplo</button>
+          <button id="sample-file" class="page-button" type="button">Anexar PDF de exemplo</button>
+          <button id="sample-error" class="page-button" type="button">Anexar arquivo com erro</button>
+          <label class="demo-check"><input id="fail-next" type="checkbox"> Recusar o próximo envio</label>
+          <label class="demo-check"><input id="slow-mode" type="checkbox"> Modo lento</label>
+        </div>
+        <p class="demo-hint">Arquivos com “erro” no nome, ou com extensão fora da lista aceita, simulam a recusa na análise.</p>
+      </section>
+
+      <div class="demo-note"><span class="demo-dot"></span>Prévia do compositor <span>·</span> Mensagens enviadas ficam apenas nesta página.</div>
+    </main>
+
+    <aside class="members-panel" aria-label="Painel de membros">
+      <h2>Painel de membros</h2>
+      <p class="demo-hint">Segunda instância do compositor, num painel estreito (cerca de 320 px).</p>
+      <section id="side-messages" class="messages messages--compact" role="log" aria-label="Conversa direta de exemplo" hidden></section>
+      <div id="side-composer"></div>
+    </aside>
+  </div>
+
+  <div id="emoji-panel" class="emoji-panel" role="dialog" aria-label="Emojis de exemplo" hidden>
+    <p class="emoji-title">Emojis de exemplo</p>
+    <div id="emoji-grid" class="emoji-grid"></div>
+  </div>
+
+  <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title">
+    <header class="preview-header">
+      <h2 id="preview-title"></h2>
+      <button id="preview-close" class="page-button" type="button">Fechar</button>
+    </header>
+    <div id="preview-body" class="preview-body"></div>
+  </dialog>
+</body>
+</html>
