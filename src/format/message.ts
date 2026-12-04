@@ -25,7 +25,7 @@ export const ATTACHMENT_SPOILER_PATTERN = /^::tottem-attachment-spoiler:(spoiler
 
 const CODE_ATTRIBUTE = /^[a-z0-9_+-]{1,64}$/i;
 const URL_IN_TEXT = /https?:\/\/[^\s<>"]+/gi;
-const ZERO_WIDTH = /[​﻿]/g;
+const ZERO_WIDTH = /[\u200b\ufeff]/g;
 
 export function isSpoilerType(value: unknown): value is SpoilerType {
   return typeof value === 'string' && (SPOILER_TYPES as readonly string[]).includes(value);
@@ -94,9 +94,7 @@ export function normalizeHexColor(value: string | null | undefined): string | nu
 const graphemes = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' });
 /** Emojis compostos contam como um caractere. */
 export function countGraphemes(text: string): number {
-  let count = 0;
-  for (const segment of graphemes.segment(text)) { void segment; count += 1; }
-  return count;
+  return Array.from(graphemes.segment(text)).length;
 }
 
 // ---------------------------------------------------------------------------
@@ -165,7 +163,7 @@ function tokensToVisible(tokens: readonly Token[]): string {
 }
 
 function pushText(tokens: Token[], value: string): void {
-  const clean = value.replace(ZERO_WIDTH, '').replace(/ /g, ' ');
+  const clean = value.replace(ZERO_WIDTH, '').replace(/\u00a0/g, ' ');
   clean.split('\n').forEach((line, index) => {
     if (index > 0) tokens.push({ kind: 'break' });
     if (line) tokens.push({ kind: 'inline', html: escapeHtml(line), text: line, visible: line });
@@ -458,7 +456,7 @@ export interface ParsedMessage {
 
 export function defaultMentionElement(doc: Document, mention: ParsedMention, token: string): HTMLElement {
   const span = doc.createElement('span');
-  span.contentEditable = 'false';
+  span.setAttribute('contenteditable', 'false');
   span.setAttribute(EDITOR_ATTRIBUTES.mention, token);
   span.dataset.mentionKind = mention.kind;
   span.dataset.mentionId = mention.id;
