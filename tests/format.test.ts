@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   RICH_PREFIX,
+  MENTION_TOKEN_PATTERN,
   countGraphemes,
   normalizeHexColor,
   parseMessage,
@@ -70,6 +71,18 @@ describe('ida e volta do formato', () => {
   it('links digitados que são a própria URL não forçam o formato formatado', () => {
     expect(fromHtml('veja <a href="https://x.com">https://x.com</a>')).toBe('veja https://x.com');
     expect(fromHtml('veja <a href="https://x.com">site</a>')).toBe(`${RICH_PREFIX}veja <a href="https://x.com">site</a>`);
+  });
+
+  it('menções viram selo também no formato formatado, mesmo com o padrão exportado já usado', () => {
+    MENTION_TOKEN_PATTERN.test('@[Zé](user:9)');
+    for (const value of [`${RICH_PREFIX}<strong>x</strong> Oi @[Ana](user:1).`, 'Oi @[Ana](user:1).']) {
+      const root = document.createElement('div');
+      root.append(parseMessage(value).fragment);
+      const selo = root.querySelector('[data-mention-token]');
+      expect(selo?.getAttribute('data-mention-token')).toBe('@[Ana](user:1)');
+      expect(selo?.textContent).toBe('@Ana');
+    }
+    MENTION_TOKEN_PATTERN.lastIndex = 0;
   });
 
   it('ignora os marcadores de prévia de link e lê o spoiler dos anexos', () => {

@@ -468,7 +468,7 @@ export function defaultMentionElement(doc: Document, mention: ParsedMention, tok
 export function linkifyText(doc: Document, text: string): Node[] {
   const nodes: Node[] = [];
   let last = 0;
-  for (const match of text.matchAll(URL_IN_TEXT)) {
+  for (const match of text.matchAll(new RegExp(URL_IN_TEXT.source, 'gi'))) {
     const raw = match[0].replace(/[.,;:!?)\]}'"]+$/, '');
     const href = safeHref(raw);
     const index = match.index;
@@ -493,7 +493,8 @@ function mentionsInText(doc: Document, text: string, options: ParseOptions, link
     if (linkify) nodes.push(...linkifyText(doc, value));
     else nodes.push(doc.createTextNode(value));
   };
-  for (const match of text.matchAll(MENTION_TOKEN_PATTERN)) {
+  // Cópia própria: matchAll herda o lastIndex do padrão exportado (que o app pode ter usado).
+  for (const match of text.matchAll(new RegExp(MENTION_TOKEN_PATTERN.source, 'g'))) {
     const mention = parseMentionToken(match[0]);
     if (!mention) continue;
     push(text.slice(last, match.index));
@@ -538,8 +539,7 @@ export function parseMessage(value: string, options: ParseOptions = {}): ParsedM
   while (walker.nextNode()) textNodes.push(walker.currentNode as Text);
   for (const node of textNodes) {
     if (node.parentElement?.closest('code, pre')) continue;
-    MENTION_TOKEN_PATTERN.lastIndex = 0;
-    if (!MENTION_TOKEN_PATTERN.test(node.data)) continue;
+    if (!node.data.includes('@[')) continue;
     node.replaceWith(...mentionsInText(doc, node.data, options, false));
   }
   for (const span of parsed.querySelectorAll<HTMLElement>(`span[${EDITOR_ATTRIBUTES.color}]`)) {
