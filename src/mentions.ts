@@ -3,7 +3,7 @@
  * da linha ou depois de um espaço. Com o menu aberto, setas, Enter, Tab e Escape são dele.
  */
 
-import { caretAt, closestElement, h, liveRange, type Instance } from './core';
+import { caretAt, closestElement, h, liveRange, safeImageUrl, type Instance } from './core';
 import { EDITOR_ATTRIBUTES, mentionToken, normalizeHexColor, type ParsedMention } from './format/message';
 import type { MentionOption } from './types';
 
@@ -25,16 +25,6 @@ export function createMentionElement(doc: Document, mention: ParsedMention, toke
 
 function initials(name: string): string {
   return Array.from(name.trim().split(/\s+/u).map(word => Array.from(word)[0] ?? '').join('')).slice(0, 2).join('').toLocaleUpperCase('pt-BR');
-}
-
-function safeImage(url: string | null | undefined): string | null {
-  if (!url) return null;
-  try {
-    const parsed = new URL(url, 'https://invalid.local/');
-    return ['http:', 'https:', 'blob:', 'data:'].includes(parsed.protocol) && (parsed.protocol !== 'data:' || url.startsWith('data:image/')) ? url : null;
-  } catch {
-    return null;
-  }
 }
 
 /** Filtra por nome e usuário; pessoas antes de cargos; começo do nome antes de trecho no meio. */
@@ -176,7 +166,7 @@ export class MentionMenu {
       const item = h(doc, 'div', { className: 'chat-composer__mention-option', attrs: { role: 'option', id: `${this.list.id}-${index}`, 'aria-selected': String(index === 0) } });
       item.dataset.mentionIndex = String(index);
       const avatar = h(doc, 'span', { className: 'chat-composer__mention-avatar', attrs: { 'aria-hidden': 'true' } });
-      const image = option.kind === 'user' ? safeImage(option.avatar) : null;
+      const image = option.kind === 'user' ? safeImageUrl(option.avatar) : null;
       const color = normalizeHexColor(option.color);
       if (image) {
         const img = h(doc, 'img', { attrs: { alt: '', width: '28', height: '28', loading: 'lazy', referrerpolicy: 'no-referrer' } });

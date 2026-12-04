@@ -8,7 +8,7 @@ import { AttachmentTray, isImageAttachment } from './attachments';
 import { ColorPicker } from './colorPicker';
 import {
   EditorHistory, SelectionKeeper, button, caretAt, closestElement, createTranslator, h, liveRange,
-  restoreTextSelection, saveTextSelection, selectRange, uniqueId, type Instance,
+  restoreTextSelection, safeImageUrl, saveTextSelection, selectRange, uniqueId, type Instance,
 } from './core';
 import {
   EDITOR_ATTRIBUTES, RICH_PREFIX, countGraphemes, normalizeHexColor, parseMessage, safeHref,
@@ -993,7 +993,7 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
       history.record();
       const range = keeper.restore();
       let node: Node;
-      const image = emoji.imageUrl && /^(https?:|blob:|data:image\/)/i.test(emoji.imageUrl) ? emoji.imageUrl : null;
+      const image = safeImageUrl(emoji.imageUrl);
       if (image) {
         const img = h(doc, 'img', { className: 'chat-composer__emoji', attrs: { alt: emoji.label ?? emoji.text, title: emoji.label ?? emoji.text, draggable: 'false', contenteditable: 'false', [EDITOR_ATTRIBUTES.emoji]: emoji.text } });
         img.src = image;

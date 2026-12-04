@@ -234,6 +234,15 @@ describe('formatação', () => {
     expect(editor.querySelector('img')?.getAttribute('data-emoji')).toBe(':tottem:');
   });
 
+  it('insertEmoji aceita imagem do próprio site e recusa protocolos perigosos', () => {
+    const { composer, editor } = mount();
+    caretAtEnd(editor);
+    composer.insertEmoji({ text: ':local:', imageUrl: '/emojis/local.png' });
+    composer.insertEmoji({ text: ':mau:', imageUrl: 'javascript:alert(1)' });
+    expect(composer.getValue()).toBe(':local::mau:');
+    expect([...editor.querySelectorAll('img')].map(img => img.getAttribute('src'))).toEqual(['/emojis/local.png']);
+  });
+
   it('colar só leva HTML limpo e manda arquivos para onAddFiles', () => {
     const onAddFiles = vi.fn();
     const { composer, editor } = mount({ onAddFiles });

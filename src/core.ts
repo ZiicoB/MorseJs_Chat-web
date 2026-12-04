@@ -76,6 +76,17 @@ export function extensionLabel(name: string): string {
   return last ? last.slice(0, 4).toUpperCase() : 'ARQ';
 }
 
+/** URL de imagem segura: http, https, blob ou data:image. Caminhos relativos do próprio site valem. */
+export function safeImageUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url, 'https://invalid.local/');
+    return ['http:', 'https:', 'blob:', 'data:'].includes(parsed.protocol) && (parsed.protocol !== 'data:' || url.startsWith('data:image/')) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 export function closestElement(node: Node | null): Element | null {
   if (!node) return null;
   return node.nodeType === 1 ? node as Element : node.parentElement;
