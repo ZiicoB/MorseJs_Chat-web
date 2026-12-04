@@ -1,0 +1,292 @@
+/*
+ * Página da demonstração: valores das variáveis --tc-* (tema escuro e claro) e o layout.
+ * O CSS da biblioteca só lê as variáveis; os valores vivem aqui (no TottemCamp, no app).
+ */
+
+:root {
+  color-scheme: dark;
+
+  --tc-text: #eeeef0;
+  --tc-text-muted: #919198;
+  --tc-text-on-color: #fff;
+  --tc-link: #aa7aff;
+  --tc-danger-text: #ffadad;
+  --tc-border: #303036;
+  --tc-border-strong: #4a4a52;
+  --tc-accent: #7a52ff;
+  --tc-accent-hover: #8966ff;
+  --tc-accent-soft: #7a52ff26;
+  --tc-accent-muted: #7a52ff59;
+  --tc-accent-text: #b79cff;
+  --tc-input-bg: #0e0e11;
+  --tc-inset-bg: #141418;
+  --tc-surface-raised: #222226;
+  --tc-layer-menu: #1c1c20;
+  --tc-layer-card: #1a1a1e;
+  --tc-layer-content: #121215;
+  --tc-hover: #29292f;
+  --tc-menu-bg: #1c1c20;
+  --tc-menu-border: #34343b;
+  --tc-menu-item-hover: #2a2a31;
+  --tc-menu-item-selected-bg: #7a52ff2e;
+  --tc-button-primary-bg: #7a52ff;
+  --tc-button-secondary-bg: #2a2a30;
+  --tc-input-border: #7a52ff90;
+  --tc-input-border-focus: #7a52ff;
+  --tc-shadow-sm: 0 2px 6px #0004;
+  --tc-shadow-md: 0 8px 20px #0005;
+  --tc-shadow-lg: 0 16px 40px #0006;
+  --tc-backdrop: #000000a6;
+  --tc-white: #fff;
+  --tc-black: #000;
+  --page-bg: #18181b;
+
+  font-family: Arial, sans-serif;
+}
+
+:root.light {
+  color-scheme: light;
+
+  --tc-text: #1d1d22;
+  --tc-text-muted: #6a6a73;
+  --tc-text-on-color: #fff;
+  --tc-link: #6d32e8;
+  --tc-danger-text: #c62828;
+  --tc-border: #dedee4;
+  --tc-border-strong: #b9b9c2;
+  --tc-accent: #7a52ff;
+  --tc-accent-hover: #6a40f5;
+  --tc-accent-soft: #7a52ff1f;
+  --tc-accent-muted: #7a52ff4d;
+  --tc-accent-text: #5b2fd6;
+  --tc-input-bg: #fff;
+  --tc-inset-bg: #f3f3f6;
+  --tc-surface-raised: #f0f0f4;
+  --tc-layer-menu: #fff;
+  --tc-layer-card: #fff;
+  --tc-layer-content: #f6f6f9;
+  --tc-hover: #ebebf0;
+  --tc-menu-bg: #fff;
+  --tc-menu-border: #dcdce3;
+  --tc-menu-item-hover: #f1f0f7;
+  --tc-menu-item-selected-bg: #7a52ff1f;
+  --tc-button-primary-bg: #7a52ff;
+  --tc-button-secondary-bg: #ececf1;
+  --tc-input-border: #7a52ff80;
+  --tc-input-border-focus: #7a52ff;
+  --tc-shadow-sm: 0 2px 6px #0000001a;
+  --tc-shadow-md: 0 8px 20px #00000024;
+  --tc-shadow-lg: 0 16px 40px #0000002e;
+  --tc-backdrop: #0000006b;
+  --page-bg: #fafafc;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  background: var(--page-bg);
+  color: var(--tc-text);
+  font-size: 15px;
+}
+
+[hidden] { display: none; }
+
+button,
+input,
+textarea { font: inherit; }
+
+.page-button {
+  padding: 8px 14px;
+  border: 1px solid var(--tc-border);
+  border-radius: 10px;
+  background: var(--tc-button-secondary-bg);
+  color: var(--tc-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.page-button:hover { background: var(--tc-hover); }
+
+.page-button:focus-visible { outline: 2px solid var(--tc-accent); outline-offset: 2px; }
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 1320px;
+  margin: auto;
+  padding: 28px 40px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--tc-text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-decoration: none;
+}
+
+.brand-logo { border-radius: 8px; }
+
+.brand-divider { padding: 0 6px; color: var(--tc-border-strong); font-weight: 400; }
+
+.brand-section { color: var(--tc-text-muted); font-weight: 400; }
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 32px;
+  max-width: 1320px;
+  margin: 0 auto 60px;
+  padding: 0 40px;
+}
+
+.chat-shell { min-width: 0; }
+
+.channel-heading { display: flex; align-items: center; gap: 13px; margin: 24px 8px 25px; }
+
+.channel-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: 1px solid var(--tc-accent-muted);
+  border-radius: 13px;
+  background: var(--tc-accent-soft);
+  color: var(--tc-accent);
+  font-size: 27px;
+}
+
+.channel-heading h1 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+
+.channel-heading p { margin: 0; color: var(--tc-text-muted); font-size: 12px; }
+
+.channel-label { margin-left: auto; color: var(--tc-text-muted); font-size: 9px; letter-spacing: 1.8px; }
+
+.typing { min-height: 18px; margin: 4px 8px; color: var(--tc-text-muted); font-size: 12px; }
+
+.composer-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 6px 0;
+  color: var(--tc-text-muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+kbd { color: var(--tc-text); font: inherit; }
+
+.footer-dot { padding: 0 7px; color: var(--tc-accent); }
+
+.demo-tools {
+  margin-top: 32px;
+  padding: 16px 18px;
+  border: 1px dashed var(--tc-border-strong);
+  border-radius: 14px;
+}
+
+.demo-tools h2,
+.members-panel h2 { margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+
+.demo-tools-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+.demo-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+
+.demo-hint { margin: 10px 0 0; color: var(--tc-text-muted); font-size: 12px; line-height: 1.5; }
+
+.demo-note {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  margin-top: 36px;
+  color: var(--tc-text-muted);
+  font-size: 10px;
+}
+
+.demo-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--tc-accent); }
+
+.members-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-self: start;
+  position: sticky;
+  top: 16px;
+  padding: 16px 12px;
+  border: 1px solid var(--tc-border);
+  border-radius: 16px;
+  background: var(--tc-inset-bg);
+}
+
+.members-panel .demo-hint { margin: 0; }
+
+/* Painel de emoji de exemplo (no TottemCamp, a janela do app). */
+.emoji-panel {
+  position: fixed;
+  z-index: 50;
+  width: 264px;
+  padding: 10px;
+  border: 1px solid var(--tc-menu-border);
+  border-radius: 14px;
+  background: var(--tc-menu-bg);
+  box-shadow: var(--tc-shadow-lg);
+}
+
+.emoji-title { margin: 2px 4px 8px; color: var(--tc-text-muted); font-size: 12px; }
+
+.emoji-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+
+.emoji-grid button {
+  display: grid;
+  place-items: center;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.emoji-grid button:hover,
+.emoji-grid button:focus-visible { background: var(--tc-menu-item-hover); outline: none; }
+
+.emoji-grid img { width: 22px; height: 22px; }
+
+.preview-dialog {
+  max-width: min(720px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--tc-border);
+  border-radius: 16px;
+  background: var(--tc-menu-bg);
+  color: var(--tc-text);
+}
+
+.preview-dialog::backdrop { background: var(--tc-backdrop); }
+
+.preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--tc-border);
+}
+
+.preview-header h2 { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+
+.preview-body { padding: 16px; }
+
+.preview-body img { display: block; max-width: 100%; max-height: 70vh; margin: auto; }
+
+@media (width <= 960px) {
+  .layout { grid-template-columns: minmax(0, 1fr); padding: 0 16px; }
+  .page-header { padding: 20px 16px; }
+  .members-panel { position: static; max-width: 340px; }
+}
