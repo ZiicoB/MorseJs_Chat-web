@@ -8,6 +8,8 @@
   --chat-composer-max-height: 290px;
   --chat-composer-radius: 18px;
   --chat-composer-control: 34px;
+  --chat-composer-spoiler-blur: 22px;
+  --chat-composer-spoiler-blur-hover: 15px;
 
   position: relative;
   container-type: inline-size;
@@ -50,10 +52,8 @@
 .chat-composer__icon-button,
 .chat-composer__button,
 .chat-composer__menu-item,
-.chat-composer__chip,
 .chat-composer__swatch,
 .chat-composer__context-cancel,
-.chat-composer__attachment-drop,
 .chat-composer__picker-apply,
 .chat-composer__viewer-button,
 .chat-composer__fold-toggle,
@@ -219,16 +219,8 @@
   border-color: var(--tc-danger-text);
 }
 
-.chat-composer--dragging .chat-composer__box {
-  border-style: dashed;
-  background: var(--tc-accent-soft);
-}
-
-.chat-composer__file-input {
-  display: none;
-}
-
 .chat-composer__row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -263,7 +255,9 @@
   gap: 8px;
 }
 
+/* Enviar só no celular: aparelho de toque ou caixa estreita (abaixo). No computador, Enter envia. */
 .chat-composer__send {
+  display: none;
   border-radius: 10px;
   background: var(--tc-button-primary-bg);
   color: var(--tc-text-on-color);
@@ -345,24 +339,106 @@
   color: var(--tc-text-muted);
 }
 
-.chat-composer__editor pre {
-  margin: 6px 0;
-  padding: 10px 12px;
+/* Bloco de código: a mesma cara do bloco do MorseJs_Forum ("Linguagem: X", Editar, Copiar
+   e Remover, e o código realçado pelo Shiki; o fundo do tema fica de fora, só as cores do
+   texto entram). */
+.chat-composer__code {
+  margin: 16px 0;
+  overflow: hidden;
   border: 1px solid var(--tc-border);
   border-radius: 8px;
-  background: var(--tc-inset-bg);
-  font: 13px/1.6 ui-monospace, Consolas, monospace;
-  white-space: pre-wrap;
+  background-color: var(--tc-inset-bg);
+  box-shadow: var(--tc-shadow-sm);
 }
 
-.chat-composer__editor pre[data-language]::before {
-  display: block;
-  margin-bottom: 4px;
+.chat-composer__code-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--tc-border);
+  background-color: var(--tc-surface-raised);
   color: var(--tc-text-muted);
-  font-size: 11px;
-  content: attr(data-language);
-  text-transform: uppercase;
+  font-size: 12px;
   user-select: none;
+}
+
+/* Em caixas estreitas, os botões descem para a linha de baixo: o nome nunca é cortado. */
+.chat-composer__code-language {
+  white-space: nowrap;
+}
+
+.chat-composer__code-language strong {
+  margin-left: 2px;
+  color: var(--tc-text);
+  font-weight: 600;
+}
+
+.chat-composer__code-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.chat-composer__code-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--tc-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s;
+}
+
+.chat-composer__code-button:hover:not(:disabled),
+.chat-composer__code-button:focus-visible {
+  border-color: var(--tc-border);
+  background-color: var(--tc-hover);
+  color: var(--tc-text);
+}
+
+.chat-composer__code-button .chat-composer__icon {
+  width: 14px;
+  height: 14px;
+}
+
+.chat-composer__code-button--copied,
+.chat-composer__code-button--copied:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--tc-success-text) 40%, transparent);
+  background-color: color-mix(in srgb, var(--tc-success-text) 10%, transparent);
+  color: var(--tc-success-text);
+}
+
+.chat-composer__code > pre,
+.chat-composer__code-view pre {
+  max-height: 480px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  font-family: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, monospace;
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre;
+  tab-size: 2;
+}
+
+/* O Shiki põe o fundo do tema em style no <pre>: só !important passa por cima. */
+.chat-composer__code-view pre {
+  /* stylelint-disable-next-line declaration-no-important */
+  background-color: transparent !important;
+}
+
+.chat-composer__code pre code {
+  padding: 0;
+  background: transparent;
+  font: inherit;
 }
 
 .chat-composer__editor code {
@@ -370,12 +446,6 @@
   border-radius: 4px;
   background: var(--tc-inset-bg);
   font: 0.9em ui-monospace, Consolas, monospace;
-}
-
-.chat-composer__editor pre code {
-  padding: 0;
-  background: transparent;
-  font: inherit;
 }
 
 .chat-composer__editor a {
@@ -389,16 +459,30 @@
   padding-left: 24px;
 }
 
-.chat-composer__editor [data-spoiler] {
-  border-radius: 4px;
-  background: color-mix(in srgb, currentcolor 16%, transparent);
-  text-decoration: underline dashed var(--tc-text-muted);
-  text-underline-offset: 3px;
+/* Conteúdo oculto (como no editor MorseJs_Forum): as letras somem e as partículas do
+   canvas ficam no lugar. Quem escreve vê o texto com o mouse em cima ou o cursor dentro. */
+.chat-composer__dust {
+  position: absolute;
+  z-index: 2; /* abaixo dos painéis, que têm z-index 10 */
+  pointer-events: none;
 }
 
-.chat-composer__editor [data-spoiler-type="sensivel"],
-.chat-composer__editor [data-spoiler-type="18plus"] {
-  text-decoration-color: var(--tc-danger-text);
+.chat-composer__editor [data-spoiler="true"] {
+  padding: 0 1px;
+  -webkit-text-fill-color: transparent;
+  border-radius: 4px;
+  /* stylelint-disable-next-line property-no-vendor-prefix -- o Safari ainda precisa do prefixo */
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition:
+    -webkit-text-fill-color 0.3s,
+    background-color 0.3s;
+}
+
+.chat-composer__editor [data-spoiler="true"]:hover,
+.chat-composer__editor [data-spoiler="true"].is-revealed {
+  -webkit-text-fill-color: currentcolor;
+  background-color: color-mix(in srgb, currentcolor 10%, transparent);
 }
 
 .chat-composer__mention {
@@ -710,6 +794,7 @@
 /* Anexos ------------------------------------------------------------------------ */
 
 .chat-composer__attachments {
+  position: relative;
   margin-bottom: 10px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--tc-border);
@@ -737,20 +822,378 @@
 }
 
 .chat-composer__attachment-thumb {
+  position: relative;
   display: grid;
+
+  /* Linha e coluna do tamanho da miniatura: imagem em pé ou quadrada não passa da altura. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: hidden;
   place-items: center;
   height: 96px;
   background: var(--tc-inset-bg);
 }
 
-.chat-composer__attachment-thumb img {
+.chat-composer__attachment-preview {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  transition: filter 0.25s, transform 0.25s;
+}
+
+.chat-composer__attachment-preview img,
+.chat-composer__attachment-preview video {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.chat-composer__attachment--spoiler .chat-composer__attachment-thumb img {
-  filter: blur(14px);
+/* Prévia do arquivo de texto: as primeiras linhas, em fonte monoespaçada. */
+.chat-composer__attachment-text {
+  place-self: stretch;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: hidden;
+  color: var(--tc-text-muted);
+  font: 10px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre;
+}
+
+/* Selo de play na prévia do vídeo. */
+.chat-composer__attachment-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tc-black) 55%, transparent);
+  color: var(--tc-white);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.chat-composer__attachment-play .chat-composer__icon {
+  width: 16px;
+  height: 16px;
+  margin-left: 2px;
+}
+
+/* Anexo oculto, como no MorseJs_Forum: borrado, mais escuro e com partículas brancas por cima.
+   Com o mouse em cima, só clareia um pouco (dá uma ideia do que é, mas continua difícil de ver).
+   O brilho junta o do fórum (0,85) com o véu escuro dele (12%); o tipo fica numa caixa no centro. */
+.chat-composer__attachment--spoiler .chat-composer__attachment-preview {
+  filter: blur(var(--chat-composer-spoiler-blur)) brightness(0.75);
+  transform: scale(1.15); /* o borrão não deixa borda clara */
+}
+
+.chat-composer__attachment--spoiler:hover .chat-composer__attachment-preview {
+  filter: blur(var(--chat-composer-spoiler-blur-hover)) brightness(0.84);
+}
+
+/* Ao ligar e ao desligar o ocultar, o borrão entra e sai aos poucos. */
+.chat-composer__attachment--hiding .chat-composer__attachment-preview {
+  animation: chat-composer-spoiler-in 0.25s ease-out;
+}
+
+.chat-composer__attachment--showing .chat-composer__attachment-preview {
+  animation: chat-composer-spoiler-out 0.25s ease-out;
+}
+
+@keyframes chat-composer-spoiler-in {
+  from {
+    filter: blur(0) brightness(1);
+    transform: none;
+  }
+}
+
+@keyframes chat-composer-spoiler-out {
+  from {
+    filter: blur(var(--chat-composer-spoiler-blur)) brightness(0.75);
+    transform: scale(1.15);
+  }
+}
+
+.chat-composer__attachment-veil {
+  --chat-composer-dust: var(--tc-white);
+
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+/* Rótulo do tipo de ocultar, na bandeja e nas mensagens. */
+.chat-composer__spoiler-label {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tc-black) 45%, transparent);
+  color: var(--tc-white);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  backdrop-filter: blur(4px);
+}
+
+/* Mídia oculta nas mensagens enviadas (createMediaSpoiler): fica fora de .chat-composer,
+   na lista de mensagens do app. O mesmo efeito da bandeja; o olho mostra e oculta de novo. */
+.chat-composer-spoiler-media {
+  --chat-composer-spoiler-blur: 22px;
+  --chat-composer-spoiler-blur-hover: 15px;
+
+  position: relative;
+  overflow: hidden;
+
+  /* Um cartão de arquivo é baixo: o mínimo dá lugar à caixa do tipo e ao olho sem um cobrir o outro. */
+  min-width: min(200px, 100%);
+  min-height: 88px;
+}
+
+.chat-composer-spoiler-media > :not(.chat-composer-spoiler-media__veil, .chat-composer-spoiler-media__eye) {
+  transition: filter 0.25s, transform 0.25s;
+}
+
+.chat-composer-spoiler-media:not(.is-revealed) > :not(.chat-composer-spoiler-media__veil, .chat-composer-spoiler-media__eye) {
+  filter: blur(var(--chat-composer-spoiler-blur)) brightness(0.75);
+  pointer-events: none;
+  transform: scale(1.15);
+}
+
+.chat-composer-spoiler-media:not(.is-revealed):hover > :not(.chat-composer-spoiler-media__veil, .chat-composer-spoiler-media__eye) {
+  filter: blur(var(--chat-composer-spoiler-blur-hover)) brightness(0.84);
+}
+
+.chat-composer-spoiler-media__veil {
+  --chat-composer-dust: var(--tc-white);
+
+  position: absolute;
+  inset: 0;
+  z-index: 3; /* acima das partículas */
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+
+.chat-composer-spoiler-media.is-revealed .chat-composer-spoiler-media__veil {
+  opacity: 0;
+}
+
+.chat-composer-spoiler-media__eye {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tc-black) 55%, transparent);
+  color: var(--tc-white);
+  cursor: pointer;
+}
+
+.chat-composer-spoiler-media__eye:hover {
+  background: color-mix(in srgb, var(--tc-black) 70%, transparent);
+}
+
+.chat-composer-spoiler-media__eye:focus-visible {
+  outline: 2px solid var(--tc-white);
+  outline-offset: 2px;
+}
+
+.chat-composer-spoiler-media__eye .chat-composer__icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* Vídeo das mensagens enviadas (createVideoExpand): o botão de ampliar aparece no canto com o
+   mouse em cima e, ampliado, a moldura vai para o centro da tela, bem maior, com o fundo
+   escurecido. O fechar fica fora do vídeo, no canto superior direito da tela.
+   As regras do vídeo ampliado usam duas classes para valer mais que o CSS do app. */
+.chat-composer-video {
+  position: relative;
+}
+
+.chat-composer-video__expand,
+.chat-composer-video__close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tc-black) 55%, transparent);
+  color: var(--tc-white);
+  cursor: pointer;
+  transition: background 0.15s, opacity 0.15s;
+}
+
+/* O ampliar só aparece com o mouse em cima do vídeo (ou com o foco do teclado nele). */
+.chat-composer-video__expand {
+  pointer-events: none;
+  opacity: 0;
+}
+
+.chat-composer-video:hover .chat-composer-video__expand,
+.chat-composer-video__expand:focus-visible {
+  pointer-events: auto;
+  opacity: 1;
+}
+
+/* Tela de toque não tem "mouse em cima": o botão fica sempre à vista. */
+@media (hover: none) {
+  .chat-composer-video__expand {
+    pointer-events: auto;
+    opacity: 1;
+  }
+}
+
+.chat-composer-video__expand:hover,
+.chat-composer-video__close:hover {
+  background: color-mix(in srgb, var(--tc-black) 75%, transparent);
+}
+
+.chat-composer-video__expand:focus-visible,
+.chat-composer-video__close:focus-visible {
+  outline: 2px solid var(--tc-white);
+  outline-offset: 2px;
+}
+
+.chat-composer-video__expand .chat-composer__icon,
+.chat-composer-video__close .chat-composer__icon {
+  width: 18px;
+  height: 18px;
+}
+
+.chat-composer-video__close {
+  display: none;
+}
+
+/* Com o olho do ocultar no canto, o botão de ampliar fica ao lado dele. */
+.chat-composer-spoiler-media .chat-composer-video__expand {
+  right: 48px;
+}
+
+/* Oculto, o vídeo não amplia: o botão aparece depois de mostrar. */
+.chat-composer-spoiler-media:not(.is-revealed) .chat-composer-video__expand {
+  display: none;
+}
+
+.chat-composer-video__placeholder {
+  display: block;
+  max-width: 100%;
+}
+
+.chat-composer-video.chat-composer-video--expanded {
+  /* Folga em volta do vídeo para o botão de fechar ficar fora dele. */
+  --chat-composer-video-max-height: calc(100vh - 112px);
+
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: min(100vw - 144px, 1280px);
+  min-width: 0;
+  max-width: none;
+  height: fit-content;
+  min-height: 0;
+  max-height: var(--chat-composer-video-max-height);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: var(--tc-black);
+
+  /* Sem a Popover API, a sombra escurece o resto da tela. */
+  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--tc-black) 82%, transparent);
+}
+
+.chat-composer-video.chat-composer-video--expanded:popover-open {
+  box-shadow: 0 24px 64px color-mix(in srgb, var(--tc-black) 60%, transparent);
+}
+
+.chat-composer-video.chat-composer-video--expanded::backdrop {
+  background: color-mix(in srgb, var(--tc-black) 82%, transparent);
+}
+
+.chat-composer-video.chat-composer-video--expanded video,
+.chat-composer-video.chat-composer-video--expanded iframe,
+.chat-composer-video.chat-composer-video--expanded img {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  max-height: var(--chat-composer-video-max-height);
+  border: 0;
+  border-radius: 0;
+}
+
+.chat-composer-video.chat-composer-video--expanded iframe {
+  aspect-ratio: 16 / 9;
+}
+
+.chat-composer-video.chat-composer-video--expanded .chat-composer-video__expand,
+.chat-composer-video.chat-composer-video--expanded .chat-composer-spoiler-media__eye {
+  display: none;
+}
+
+.chat-composer-video.chat-composer-video--expanded .chat-composer-video__close {
+  /* Fora do vídeo: no canto superior direito da tela (fixo na tela, não preso à moldura). */
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  background: color-mix(in srgb, var(--tc-white) 16%, transparent);
+}
+
+.chat-composer-video.chat-composer-video--expanded .chat-composer-video__close:hover {
+  background: color-mix(in srgb, var(--tc-white) 28%, transparent);
+}
+
+.chat-composer-video.chat-composer-video--expanded .chat-composer-video__close .chat-composer__icon {
+  width: 22px;
+  height: 22px;
+}
+
+/* Tela estreita: o vídeo ocupa a largura toda, e a folga fica em cima e embaixo. */
+@media (width <= 600px) {
+  .chat-composer-video.chat-composer-video--expanded {
+    --chat-composer-video-max-height: calc(100vh - 160px);
+
+    width: calc(100vw - 24px);
+  }
+}
+
+/* Olho ligado na barrinha do cartão e o menu de tipos logo abaixo dele. */
+.chat-composer__attachment-tool--spoiler[aria-pressed="true"] {
+  background: var(--tc-accent-soft);
+  color: var(--tc-accent-text);
+}
+
+.chat-composer__attachment-menu {
+  min-width: 160px;
+  padding: 4px;
+}
+
+.chat-composer__attachment-menu .chat-composer__menu-item[aria-pressed="true"] {
+  background: var(--tc-menu-item-selected-bg);
+  color: var(--tc-text);
 }
 
 .chat-composer__attachment[data-phase="analyzing"] .chat-composer__attachment-thumb,
@@ -786,6 +1229,7 @@
 
 .chat-composer__attachment-tools {
   position: absolute;
+  z-index: 3; /* acima das partículas da miniatura */
   top: 6px;
   right: 6px;
   display: flex;
@@ -833,62 +1277,6 @@
 
 .chat-composer__attachment-status--error {
   color: var(--tc-danger-text);
-}
-
-.chat-composer__attachment-drop {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 150px;
-  padding: 12px;
-  border: 1.5px dashed var(--tc-accent);
-  border-radius: 14px;
-  color: var(--tc-text);
-  text-align: center;
-}
-
-.chat-composer__attachment-drop:hover:not(:disabled) {
-  background: var(--tc-accent-soft);
-}
-
-.chat-composer__attachment-drop .chat-composer__icon {
-  width: 36px;
-  height: 36px;
-  color: var(--tc-accent);
-}
-
-.chat-composer__attachment-drop small {
-  color: var(--tc-text-muted);
-  font-size: 12px;
-}
-
-.chat-composer__attachment-spoiler {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  font-size: 12px;
-}
-
-.chat-composer__attachment-spoiler-label {
-  margin-right: 4px;
-  color: var(--tc-text-muted);
-}
-
-.chat-composer__chip {
-  padding: 4px 10px;
-  border: 1px solid var(--tc-border);
-  border-radius: 999px;
-  font-size: 12px;
-}
-
-.chat-composer__chip[aria-pressed="true"] {
-  border-color: var(--tc-accent);
-  background: var(--tc-accent-soft);
-  color: var(--tc-accent-text);
 }
 
 /* Diálogos ------------------------------------------------------------------------ */
@@ -956,9 +1344,73 @@
   border-top: 1px solid var(--tc-border);
 }
 
+/* Janela "Inserir Bloco de Código": linguagem e tema lado a lado, o código embaixo. */
+.chat-composer__code-dialog {
+  width: min(640px, calc(100vw - 24px));
+}
+
+.chat-composer__code-head,
+.chat-composer__code-footer {
+  padding: 14px 20px;
+  background-color: var(--tc-surface-raised);
+}
+
+.chat-composer__code-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.chat-composer__code-title h2 {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.chat-composer__code-body {
+  gap: 16px;
+  padding: 20px;
+}
+
+.chat-composer__code-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.chat-composer__code-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.chat-composer__dialog-fields .chat-composer__code-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.chat-composer__code-dialog select {
+  cursor: pointer;
+}
+
 .chat-composer__code-input {
+  min-height: 200px;
+  max-height: 420px;
+  padding: 14px;
   resize: vertical;
-  font: 13px/1.6 ui-monospace, Consolas, monospace;
+  font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  font-size: 13.5px;
+  line-height: 1.5;
+  tab-size: 2;
+}
+
+@media (width <= 520px) {
+  .chat-composer__code-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Seletor de cor ------------------------------------------------------------------- */
@@ -1078,6 +1530,16 @@
 }
 
 /* Editor de imagens ------------------------------------------------------------------ */
+
+/* Editor aberto fora do compositor (openImageViewer): o suporte não ocupa lugar na página,
+   e a janela (modal) aparece por cima de tudo. */
+.chat-composer.chat-composer-image-viewer {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  container-type: normal;
+}
 
 .chat-composer__viewer {
   width: calc(100vw - 24px);
@@ -1418,8 +1880,7 @@
     scrollbar-width: thin;
   }
 
-  .chat-composer__attachment,
-  .chat-composer__attachment-drop {
+  .chat-composer__attachment {
     flex: 0 0 150px;
   }
 
@@ -1454,8 +1915,22 @@
   }
 }
 
+@media (pointer: coarse) {
+  .chat-composer__send {
+    display: inline-flex;
+  }
+}
+
+@container (max-width: 520px) {
+  .chat-composer__send {
+    display: inline-flex;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .chat-composer * {
+  .chat-composer *,
+  .chat-composer-spoiler-media * {
     transition: none;
+    animation: none;
   }
 }

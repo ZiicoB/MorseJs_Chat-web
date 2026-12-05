@@ -2,6 +2,7 @@
 
 import { createIcon, type IconName } from './icons';
 import type { Message } from './messages';
+import { SPOILER_REVEALED_CLASS } from './spoilerDust';
 import type { Translate } from './types';
 
 export type T = (text: Message, params?: Record<string, string | number>) => string;
@@ -244,9 +245,16 @@ export class EditorHistory {
   constructor(private readonly editor: HTMLElement, private readonly limit = 100) {}
 
   private snapshot(): Snapshot {
+    // O retrato não leva o que é só da tela (o trecho oculto revelado pelo cursor).
+    const holder = this.editor.ownerDocument.createElement('div');
+    holder.append(...[...this.editor.childNodes].map(node => node.cloneNode(true)));
+    holder.querySelectorAll(`.${SPOILER_REVEALED_CLASS}`).forEach(element => {
+      element.classList.remove(SPOILER_REVEALED_CLASS);
+      if (!element.classList.length) element.removeAttribute('class');
+    });
     return {
-      nodes: [...this.editor.childNodes].map(node => node.cloneNode(true)),
-      html: this.editor.innerHTML,
+      nodes: [...holder.childNodes],
+      html: holder.innerHTML,
       selection: saveTextSelection(this.editor, liveRange(this.editor)),
     };
   }

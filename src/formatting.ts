@@ -7,8 +7,9 @@
 
 import { caretAt, closestElement, liveRange, restoreTextSelection, saveTextSelection, selectRange } from './core';
 import { EDITOR_ATTRIBUTES, linkifyText, normalizeHexColor, type SpoilerType } from './format/message';
+import { SPOILER_REVEALED_CLASS } from './spoilerDust';
 
-export type NativeCommand = 'bold' | 'italic' | 'underline' | 'strikeThrough' | 'insertUnorderedList' | 'insertOrderedList' | 'formatBlock' | 'outdent' | 'removeFormat' | 'insertParagraph' | 'insertLineBreak' | 'styleWithCSS';
+export type NativeCommand = 'bold' | 'italic' | 'underline' | 'strikeThrough' | 'insertUnorderedList' | 'insertOrderedList' | 'formatBlock' | 'outdent' | 'removeFormat' | 'insertParagraph' | 'insertLineBreak' | 'styleWithCSS' | 'copy';
 
 /* eslint-disable @typescript-eslint/no-deprecated --
  * Único ponto de uso de execCommand/queryCommandState: o padrão os marca como obsoletos,
@@ -41,7 +42,7 @@ const STYLED_TAGS = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'INS', 'S', 'STRIKE'
 
 function isOwnElement(element: Element): boolean {
   if (element.closest(`[${EDITOR_ATTRIBUTES.ui}]`)) return true;
-  const own = [EDITOR_ATTRIBUTES.mention, EDITOR_ATTRIBUTES.emoji, EDITOR_ATTRIBUTES.fold, EDITOR_ATTRIBUTES.foldTitle, EDITOR_ATTRIBUTES.foldBody, 'data-fold-head'];
+  const own = [EDITOR_ATTRIBUTES.mention, EDITOR_ATTRIBUTES.emoji, EDITOR_ATTRIBUTES.code, EDITOR_ATTRIBUTES.fold, EDITOR_ATTRIBUTES.foldTitle, EDITOR_ATTRIBUTES.foldBody, 'data-fold-head'];
   return own.some(attribute => element.hasAttribute(attribute));
 }
 
@@ -65,7 +66,9 @@ export function normalizeEditor(editor: HTMLElement): void {
   for (const element of [...editor.querySelectorAll<HTMLElement>('[style], [class]')]) {
     if (!STYLED_TAGS.has(element.tagName) || isOwnElement(element)) continue;
     if (!element.hasAttribute(EDITOR_ATTRIBUTES.color)) element.removeAttribute('style');
-    element.removeAttribute('class');
+    // O trecho oculto onde está o cursor fica à mostra; essa classe é só da tela.
+    if (element.hasAttribute(EDITOR_ATTRIBUTES.spoiler) && element.classList.contains(SPOILER_REVEALED_CLASS)) element.className = SPOILER_REVEALED_CLASS;
+    else element.removeAttribute('class');
   }
   for (const span of [...editor.querySelectorAll<HTMLElement>(`span[${EDITOR_ATTRIBUTES.color}]`)]) {
     const color = normalizeHexColor(span.getAttribute(EDITOR_ATTRIBUTES.color));
@@ -75,7 +78,7 @@ export function normalizeEditor(editor: HTMLElement): void {
     span.style.color = color;
   }
   for (const span of [...editor.querySelectorAll('span')]) {
-    if (span.attributes.length === 0) unwrap(span);
+    if (span.attributes.length === 0 && !isOwnElement(span)) unwrap(span);
   }
   // Armadilha do Chrome: insertUnorderedList pode deixar a lista dentro de <div> ou <p>.
   for (const list of [...editor.querySelectorAll('ul, ol')]) {
@@ -346,6 +349,32 @@ export function applySpoiler(editor: HTMLElement, range: Range, type: SpoilerTyp
   if (type) wrapRuns(units, () => spoilerSpan(doc, type));
   mergeSiblings(editor, selector, element => element.getAttribute(EDITOR_ATTRIBUTES.spoilerType) ?? '');
   return selectUnits(units);
+}
+
+/**
+ * Item de um tipo de texto oculto, com as regras do editor MorseJs_Forum:
+ * - dentro de um trecho oculto do mesmo tipo, desfaz o trecho inteiro;
+ * - dentro de um trecho de outro tipo, troca o tipo;
+ * - sem seleção, insere o rótulo do tipo já oculto e selecionado;
+ * - com seleção, oculta (trechos ocultos de dentro são desfeitos antes).
+ */
+export function toggleSpoiler(editor: HTMLElement, range: Range, type: SpoilerType, label: string): Range | null {
+  const selector = `span[${EDITOR_ATTRIBUTES.spoiler}]`;
+  const existing = closestElement(range.commonAncestorContainer)?.closest(selector);
+  if (existing && existing !== editor && editor.contains(existing)) {
+    const saved = saveTextSelection(editor, range);
+    if ((existing.getAttribute(EDITOR_ATTRIBUTES.spoilerType) ?? 'spoiler') === type) unwrap(existing);
+    else existing.setAttribute(EDITOR_ATTRIBUTES.spoilerType, type);
+    mergeSiblings(editor, selector, element => element.getAttribute(EDITOR_ATTRIBUTES.spoilerType) ?? '');
+    return restoreTextSelection(editor, saved);
+  }
+  if (!range.collapsed) return applySpoiler(editor, range, type);
+  const span = spoilerSpan(editor.ownerDocument, type);
+  span.textContent = label;
+  range.insertNode(span);
+  const next = editor.ownerDocument.createRange();
+  next.selectNodeContents(span);
+  return next;
 }
 
 // ---------------------------------------------------------------------------

@@ -5,6 +5,8 @@
  */
 
 import { AttachmentTray, isImageAttachment } from './attachments';
+import { codeInfo, codeSource, copyText, createCodeCard, parseCodeMarkdown, refreshCodeCard, setCodeCopyState, type CodeAction } from './codeBlock';
+import { CodeDialog } from './codeDialog';
 import { ColorPicker } from './colorPicker';
 import {
   EditorHistory, SelectionKeeper, button, caretAt, closestElement, createTranslator, h, liveRange,
@@ -16,12 +18,15 @@ import {
 } from './format/message';
 import {
   QuoteKeys, applyColor, applySpoiler, execNative, linkifyEditor, normalizeEditor, readToolbarState,
-  type FormatKey, type Tri,
+  toggleSpoiler, type FormatKey, type Tri,
 } from './formatting';
 import { createIcon, setIcon, type IconName } from './icons';
+import { editableImage } from './editableImage';
 import { ImageEditor } from './imageEditor';
 import { MentionMenu, createMentionElement } from './mentions';
 import type { Message } from './messages';
+import { linkName } from './linkAttachment';
+import { SPOILER_REVEALED_CLASS, SPOILER_TEXT_SELECTOR, setupSpoilerDust } from './spoilerDust';
 import type { ChatComposerController, ChatComposerOptions, ComposerAttachment, EmojiInsert, MentionOption, TextColor } from './types';
 
 /** Cores de texto da mensagem: dados gravados (não tema). O app pode trocar por `textColors`. */
@@ -35,8 +40,6 @@ export const DEFAULT_TEXT_COLORS: ReadonlyArray<TextColor & { label: Message }> 
   { label: 'Vermelho', value: '#e06464' },
   { label: 'Roxo', value: '#7a52ff' },
 ];
-
-export const DEFAULT_ACCEPT = '.jpg,.jpeg,.png,.gif,.webp,.mp3,.ogg,.mp4,.pdf,.pptx,.docx,.xlsx,.txt,.md,.markdown,.csv,.json,.html,.htm';
 
 const TYPING_INTERVAL = 2500;
 const CODE_FENCE = /^```([a-z0-9_+-]{1,64})?(?::([a-z0-9_+-]{1,64}))?[ \t]*\r?\n([\s\S]*?)\r?\n?```\s*$/i;
@@ -58,7 +61,6 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
   const t = createTranslator(options.translate);
   const prefix = uniqueId();
   const folds = options.folds === true;
-  const maxAttachments = Math.max(1, Math.floor(options.maxAttachments ?? 10));
   const maxLength = options.maxLength !== undefined && options.maxLength > 0 ? Math.floor(options.maxLength) : null;
 
   const root = h(doc, 'div', { className: 'chat-composer', attrs: { lang: options.lang ?? 'pt-BR' } });
@@ -73,10 +75,14 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
   let reply: { authorName: string; content: string } | null = null;
   let editing: string | null = null;
   let openPanel: PanelName | null = null;
+  /** Bloco de código em edição pela janela (a do compositor ou a do app). */
+  let codeTarget: HTMLElement | null = null;
 
   // Avisos e faixas de contexto ----------------------------------------------
   const feedback = h(doc, 'div', { className: 'chat-composer__feedback', attrs: { role: 'alert' } });
   const notice = h(doc, 'div', { className: 'chat-composer__notice', attrs: { role: 'status' } });
+  /** Avisos só para leitor de tela (por exemplo, "Código copiado."). */
+  const announcer = h(doc, 'div', { className: 'chat-composer__visually-hidden', attrs: { role: 'status', 'aria-live': 'polite' } });
   const contextBar = h(doc, 'div', { className: 'chat-composer__context' });
   contextBar.hidden = true;
   const contextIcon = h(doc, 'span', { className: 'chat-composer__context-icon', attrs: { 'aria-hidden': 'true' } });
@@ -97,31 +103,28 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
   const keeper = new SelectionKeeper(editor);
   const history = new EditorHistory(editor);
 
-  const tray = new AttachmentTray(inst, maxAttachments, {
-    openPicker: () => { openFilePicker(); },
+  const tray = new AttachmentTray(inst, {
     remove: options.onRemoveAttachment,
-    preview: options.onPreviewAttachment,
     edit: options.onEditedImage ? item => { void editImage(item); } : undefined,
     spoilerChange: options.onAttachmentSpoilerChange,
   });
 
-  const fileInput = h(doc, 'input', { className: 'chat-composer__file-input', attrs: { type: 'file', multiple: '', tabindex: '-1', 'aria-hidden': 'true', accept: options.accept ?? DEFAULT_ACCEPT } });
-  fileInput.hidden = true;
-
   const row = h(doc, 'div', { className: 'chat-composer__row' });
-  const attachButton = options.onAddFiles ? button(inst, { label: t('Anexar arquivos'), icon: 'attach', className: 'chat-composer__icon-button chat-composer__action' }) : null;
-  if (attachButton) row.append(attachButton, h(doc, 'span', { className: 'chat-composer__divider', attrs: { 'aria-hidden': 'true' } }));
-  row.append(editor);
+  // O clipe só aceita links: abre a janela "Anexar por link". O compositor não recebe arquivos.
+  const attachButton = button(inst, { label: t('Anexar por link'), icon: 'attach', className: 'chat-composer__icon-button chat-composer__action' });
+  row.append(attachButton, h(doc, 'span', { className: 'chat-composer__divider', attrs: { 'aria-hidden': 'true' } }), editor);
 
   const actions = h(doc, 'div', { className: 'chat-composer__actions' });
   const mentionButton = button(inst, { label: t('Mencionar alguém'), icon: 'mention', className: 'chat-composer__icon-button chat-composer__action' });
   mentionButton.setAttribute('aria-expanded', 'false');
   mentionButton.setAttribute('aria-haspopup', 'dialog');
+  // Emojis e figurinhas: à direita do "Mencionar alguém". A janela é do app (onRequestEmoji).
+  const emojiButton = options.onRequestEmoji
+    ? button(inst, { label: t('Emojis e figurinhas'), icon: 'smile', className: 'chat-composer__icon-button chat-composer__action' })
+    : null;
   actions.append(mentionButton);
-  const emojiButton = options.onRequestEmoji ? button(inst, { label: t('Emojis e figurinhas'), icon: 'smile', className: 'chat-composer__icon-button chat-composer__action' }) : null;
-  const gifButton = options.onRequestGif ? button(inst, { label: t('Enviar GIF'), icon: 'gif', className: 'chat-composer__icon-button chat-composer__action' }) : null;
   if (emojiButton) actions.append(emojiButton);
-  if (gifButton) actions.append(gifButton);
+  // Enviar só aparece no celular (toque ou caixa estreita); no computador, Enter envia.
   const sendButton = button(inst, { label: t('Enviar mensagem'), title: t('Enviar mensagem (Enter)'), icon: 'send', className: 'chat-composer__icon-button chat-composer__send' });
   sendButton.disabled = true;
   actions.append(sendButton);
@@ -156,10 +159,10 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
   const listsButton = tool('Listas', 'bullets', { pressed: false, panel: `${prefix}-lists` });
   const quoteButton = tool('Citação', 'quote', { pressed: false });
   const codeButton = tool('Inserir código', 'code');
-  const linkButton = tool('Anexar por link', 'link');
   const spoilerButton = tool('Texto oculto (spoiler)', 'eyeOff', { pressed: false, panel: `${prefix}-spoiler` });
   const colorButton = tool('Cor do texto', 'color', { pressed: false, panel: `${prefix}-color` });
-  toolbar.append(toolDivider(), listsButton, quoteButton, codeButton, linkButton, spoilerButton, toolDivider(), colorButton);
+  toolbar.append(toolDivider(), listsButton, quoteButton, codeButton, spoilerButton, toolDivider(), colorButton);
+  // Emojis e figurinhas vêm da janela do app (onRequestEmoji); o botão fica na barra de baixo.
   const foldButton = folds ? tool('Bloco retrátil', 'fold') : null;
   if (foldButton) toolbar.append(foldButton);
   const pollButton = options.onCreatePoll ? tool('Criar enquete', 'poll') : null;
@@ -196,6 +199,8 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
 
   const spoilerPanel = panel('spoiler', 'Tipos de texto oculto');
   const spoilerLabels: Record<SpoilerType, Message> = { spoiler: 'Spoiler', sensivel: 'Sensível', '18plus': '18+' };
+  /** Texto inserido sem seleção, já oculto e selecionado (como no fórum). */
+  const spoilerInsertLabels: Record<SpoilerType, Message> = { spoiler: 'Spoiler', sensivel: 'Conteúdo sensível', '18plus': 'Conteúdo +18' };
   const spoilerItems = (Object.keys(spoilerLabels) as SpoilerType[]).map(type => {
     const item = h(doc, 'button', { className: 'chat-composer__menu-item', text: t(spoilerLabels[type]), attrs: { type: 'button' } });
     item.dataset.spoilerType = type;
@@ -208,7 +213,9 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
   mentionMenu.setOptions(options.mentionOptions ?? []);
 
   box.append(tray.element, row, toolbar, listsPanel, colorPanel, spoilerPanel, mentionMenu.panel);
-  root.append(feedback, notice, contextBar, box, fileInput);
+  // Partículas do texto oculto, num canvas irmão do editor (fora do texto e do histórico).
+  setupSpoilerDust({ host: row, area: editor, signal });
+  root.append(feedback, notice, announcer, contextBar, box);
 
   // Diálogos -------------------------------------------------------------------------
   const dialog = (titleText: Message, fields: Node[], submitText: Message): { node: HTMLDialogElement; form: HTMLFormElement; error: HTMLParagraphElement } => {
@@ -231,18 +238,27 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
     root.append(node);
     return { node, form, error };
   };
-  const codeId = `${prefix}-code`;
-  const codeText = h(doc, 'textarea', { className: 'chat-composer__input chat-composer__code-input', attrs: { id: codeId, rows: '7', spellcheck: 'false', placeholder: t('Cole ou digite seu código…'), maxlength: '10000', required: '' } });
-  const codeDialog = dialog('Inserir código', [h(doc, 'label', { text: t('Código'), attrs: { for: codeId } }), codeText], 'Inserir');
+  const codeDialog = new CodeDialog(inst, {
+    submit: markdown => { insertCodeMarkdown(markdown); },
+    cancel: () => { cancelCode(); },
+  });
   const urlId = `${prefix}-url`;
   const labelId = `${prefix}-url-label`;
   const linkUrl = h(doc, 'input', { className: 'chat-composer__input', attrs: { id: urlId, type: 'url', placeholder: 'https://', autocomplete: 'off', required: '' } });
   const linkLabel = h(doc, 'input', { className: 'chat-composer__input', attrs: { id: labelId, autocomplete: 'off' } });
-  const linkDialog = dialog('Anexar por link', [
-    h(doc, 'label', { text: t('Endereço do arquivo, vídeo ou site (HTTP ou HTTPS)'), attrs: { for: urlId } }), linkUrl,
-    h(doc, 'label', { text: t('Texto do link (opcional)'), attrs: { for: labelId } }), linkLabel,
-    h(doc, 'p', { className: 'chat-composer__dialog-hint', text: t('O link entra no texto da mensagem; a prévia aparece depois do envio.') }),
-  ], 'Inserir link');
+  // Com onAttachLink, o endereço vira um anexo acima da caixa; sem ela, entra no texto como link.
+  const attachesLink = Boolean(options.onAttachLink);
+  const linkDialog = attachesLink
+    ? dialog('Anexar por link', [
+      h(doc, 'label', { text: t('Endereço da imagem, vídeo ou arquivo (HTTP ou HTTPS)'), attrs: { for: urlId } }), linkUrl,
+      h(doc, 'label', { text: t('Nome (opcional)'), attrs: { for: labelId } }), linkLabel,
+      h(doc, 'p', { className: 'chat-composer__dialog-hint', text: t('O anexo aparece acima da caixa e vai junto com a mensagem.') }),
+    ], 'Anexar')
+    : dialog('Anexar por link', [
+      h(doc, 'label', { text: t('Endereço do arquivo, vídeo ou site (HTTP ou HTTPS)'), attrs: { for: urlId } }), linkUrl,
+      h(doc, 'label', { text: t('Texto do link (opcional)'), attrs: { for: labelId } }), linkLabel,
+      h(doc, 'p', { className: 'chat-composer__dialog-hint', text: t('O link entra no texto da mensagem; a prévia aparece depois do envio.') }),
+    ], 'Inserir link');
 
   const picker = new ColorPicker(inst);
   const imageEditor = new ImageEditor(inst, picker);
@@ -259,8 +275,19 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
     if (typeof node.close === 'function') node.close(); else node.removeAttribute('open');
   }
 
+  /** Menção aberta de um texto gravado (rascunho, edição): o cargo leva a cor dele. */
   function createMention(mention: ParsedMention, token: string): HTMLElement {
-    return createMentionElement(doc, mention, token);
+    return createMentionElement(doc, mention, token, mention.kind === 'role' ? mentionMenu.roleColor(mention.id) : null);
+  }
+
+  /** Pinta de novo as menções de cargo da caixa (as cores vêm de `mentionOptions`). */
+  function paintRoleMentions(): void {
+    for (const node of editor.querySelectorAll<HTMLElement>('.chat-composer__mention[data-mention-kind="role"]')) {
+      const color = mentionMenu.roleColor(node.dataset.mentionId ?? '');
+      if (color) node.style.setProperty('--chat-composer-role-color', color);
+      else node.style.removeProperty('--chat-composer-role-color');
+      if (!node.getAttribute('style')) node.removeAttribute('style');
+    }
   }
 
   function createFold(collapsed: boolean): FoldParts {
@@ -281,8 +308,7 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
   }
 
   function buildValue(value: string): DocumentFragment {
-    const parsed = parseMessage(value, { document: doc, folds, createMention, createFold });
-    if (parsed.attachmentSpoiler) tray.setSpoiler(true, parsed.attachmentSpoiler);
+    const parsed = parseMessage(value, { document: doc, folds, createMention, createFold, createCode: pre => createCodeCard(inst, pre) });
     return parsed.fragment;
   }
 
@@ -378,6 +404,8 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
   /** Depois de qualquer mudança feita pelo compositor (botões, painéis, colar). */
   function afterChange(record = true): void {
     normalize();
+    // Cartões copiados pelo desfazer/refazer antes de o realce chegar.
+    editor.querySelectorAll(`[${EDITOR_ATTRIBUTES.code}]`).forEach(refreshCodeCard);
     keeper.remember();
     if (record) history.record();
     syncToolbar();
@@ -448,6 +476,71 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
     afterChange();
   }
 
+  /** Abre a janela de código: a do app (`onRequestCode`) ou a do compositor. */
+  function requestCode(seed: string, card: HTMLElement | null): void {
+    codeTarget = card;
+    const existing = card ? (({ language, theme }) => ({ language, theme }))(codeInfo(card)) : null;
+    if (options.onRequestCode) options.onRequestCode(seed, existing);
+    else codeDialog.open(seed, existing);
+  }
+
+  /** Recebe "```linguagem:tema\ncódigo\n```": troca o bloco em edição ou insere um novo. */
+  function insertCodeMarkdown(markdown: string): void {
+    const target = codeTarget;
+    codeTarget = null;
+    if (blocked()) return;
+    const card = createCodeCard(inst, codeSource(doc, parseCodeMarkdown(markdown)));
+    if (!target?.isConnected || !editor.contains(target)) { insertBlock(card); return; }
+    history.record();
+    target.replaceWith(card);
+    editor.focus({ preventScroll: true });
+    const caret = doc.createRange();
+    caret.setStartAfter(card);
+    caret.collapse(true);
+    selectRange(caret);
+    afterChange();
+  }
+
+  function cancelCode(): void {
+    codeTarget = null;
+    keeper.restore();
+  }
+
+  /** Editar, copiar e remover, nos botões da barra do bloco. */
+  function codeAction(action: CodeAction, card: HTMLElement, trigger: HTMLElement): void {
+    const { code } = codeInfo(card);
+    if (action === 'copy') {
+      void copyText(root, code).then(copied => {
+        announcer.textContent = copied ? t('Código copiado.') : t('A cópia foi bloqueada pelo navegador. Use Ctrl+C ou Ctrl+X.');
+        if (!copied || destroyed) return;
+        // "Copiado!" com o ícone de confirmação por 2 segundos.
+        setCodeCopyState(inst, trigger, true);
+        win.setTimeout(() => { setCodeCopyState(inst, trigger, false); }, 2000);
+      });
+      return;
+    }
+    if (blocked()) return;
+    closePanels();
+    if (action === 'edit') { requestCode(code, card); return; }
+    history.record();
+    // Entre duas linhas de texto, o bloco vira uma quebra: as linhas não se juntam.
+    const inline = (node: Node | null): boolean => node !== null && (node.nodeType === 3
+      ? (node as Text).data.replaceAll(String.fromCharCode(0x200b), '') !== ''
+      : node.nodeType === 1 && !/^(BR|DIV|P|UL|OL|BLOCKQUOTE|PRE|SECTION)$/.test((node as Element).tagName) && !(node as Element).hasAttribute(EDITOR_ATTRIBUTES.code));
+    const keepLines = inline(card.previousSibling) && inline(card.nextSibling);
+    const replacement = keepLines ? doc.createElement('br') : null;
+    const after = card.nextSibling;
+    if (replacement) card.replaceWith(replacement); else card.remove();
+    editor.focus({ preventScroll: true });
+    const caret = doc.createRange();
+    if (replacement) caret.setStartAfter(replacement);
+    else if (after?.isConnected) caret.setStartBefore(after);
+    else { caret.selectNodeContents(editor); caret.collapse(false); }
+    caret.collapse(true);
+    selectRange(caret);
+    afterChange();
+  }
+
   /** Quebra de linha com Shift+Enter fora de citação e lista. */
   function insertLineBreak(): void {
     const range = liveRange(editor);
@@ -469,24 +562,41 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
     if (linkifyEditor(editor, caret)) keeper.remember();
   }
 
-  function openFilePicker(): void {
-    if (blocked() || !options.onAddFiles) return;
-    fileInput.click();
-  }
-
-  function addFiles(files: File[]): void {
-    if (!files.length || blocked() || !options.onAddFiles) return;
-    options.onAddFiles(files);
-  }
+  /** Um clique duplo no lápis não abre duas vezes enquanto a imagem é baixada. */
+  let preparingImage = false;
 
   async function editImage(item: ComposerAttachment): Promise<void> {
-    if (blocked() || !item.previewUrl || !isImageAttachment(item)) return;
-    const opened = await imageEditor.open({
-      src: item.previewUrl,
-      name: item.name,
-      onSave: image => { options.onEditedImage?.(item.id, image); },
+    if (blocked() || preparingImage || imageEditor.isOpen || !item.previewUrl || !isImageAttachment(item)) return;
+    const src = item.previewUrl;
+    preparingImage = true;
+    try {
+      // Imagem de outro site: baixada com CORS ou pelo buscador do app (imageProxy).
+      const source = await editableImage(src, win, options.imageProxy);
+      if (source) {
+        const opened = await imageEditor.open({
+          src: source.url,
+          name: item.name,
+          onSave: image => { options.onEditedImage?.(item.id, image); },
+          onClose: () => { source.release(); },
+        });
+        if (opened) return;
+        source.release();
+      }
+      // A imagem abre, mas o site não deixa salvar o desenho (e o app não tem buscador).
+      const refused = !source && await canLoadImage(src);
+      setFeedbackText(t(refused ? 'Este site não permite editar a imagem.' : 'Não foi possível abrir esta imagem.'), true);
+    } finally {
+      preparingImage = false;
+    }
+  }
+
+  function canLoadImage(src: string): Promise<boolean> {
+    return new Promise(resolve => {
+      const probe = new Image();
+      probe.onload = () => { resolve(true); };
+      probe.onerror = () => { resolve(false); };
+      probe.src = src;
     });
-    if (!opened && !imageEditor.isOpen) setFeedbackText(t('Não foi possível abrir esta imagem.'), true);
   }
 
   function clearEditor(): void {
@@ -591,6 +701,8 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
   editor.addEventListener('keydown', event => {
     // IME: durante a composição, Enter não envia.
     if (event.isComposing || event.key === 'Process') return;
+    // Teclas nos botões do bloco de código são dos botões (Enter clica, não envia).
+    if (event.target instanceof Element && event.target !== editor && event.target.closest(`[${EDITOR_ATTRIBUTES.code}]`)) return;
     if (mentionMenu.handleKey(event)) return;
     const key = event.key;
     const ctrl = event.ctrlKey || event.metaKey;
@@ -677,10 +789,10 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
     if (blocked()) return;
     const data = event.clipboardData;
     if (!data) return;
-    const files = [...data.files];
-    if (files.length) { addFiles(files); return; }
+    // Só texto entra: arquivos colados são ignorados (o compositor só aceita links).
     const html = data.getData('text/html');
     const text = data.getData('text/plain');
+    if (!html && !text) return;
     history.record();
     let fragment: DocumentFragment;
     if (html) {
@@ -697,8 +809,7 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
     event.preventDefault();
     if (blocked()) return;
     const data = event.dataTransfer;
-    if (!data) return;
-    if (data.files.length) { addFiles([...data.files]); return; }
+    if (!data || data.files.length) return;
     const text = data.getData('text/plain');
     if (!text) return;
     const position = typeof doc.caretPositionFromPoint === 'function' ? doc.caretPositionFromPoint(event.clientX, event.clientY) : null;
@@ -723,6 +834,14 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
   editor.addEventListener('pointerdown', () => { quoteKeys.reset(); }, { signal });
 
   editor.addEventListener('click', event => {
+    const trigger = (event.target as Element | null)?.closest<HTMLElement>('[data-code-action]');
+    const card = trigger?.closest<HTMLElement>(`[${EDITOR_ATTRIBUTES.code}]`);
+    if (!trigger || !card) return;
+    event.preventDefault();
+    codeAction(trigger.dataset.codeAction as CodeAction, card, trigger);
+  }, { signal });
+
+  editor.addEventListener('click', event => {
     const target = (event.target as Element | null)?.closest<HTMLButtonElement>('.chat-composer__fold-toggle, .chat-composer__fold-delete');
     if (!target || blocked()) return;
     const fold = target.closest(`[${EDITOR_ATTRIBUTES.fold}]`);
@@ -744,8 +863,21 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
   }, { signal });
 
   doc.addEventListener('selectionchange', () => {
-    if (liveRange(editor)) { keeper.remember(); syncToolbar(); }
+    const range = liveRange(editor);
+    revealAtCaret(range);
+    if (range) { keeper.remember(); syncToolbar(); }
   }, { signal });
+
+  /** O trecho oculto onde está o cursor fica à mostra para quem escreve. */
+  function revealAtCaret(range: Range | null): void {
+    const inside = range ? closestElement(range.startContainer)?.closest(SPOILER_TEXT_SELECTOR) : null;
+    editor.querySelectorAll(`.${SPOILER_REVEALED_CLASS}`).forEach(element => {
+      if (element === inside) return;
+      element.classList.remove(SPOILER_REVEALED_CLASS);
+      if (!element.classList.length) element.removeAttribute('class');
+    });
+    if (inside && editor.contains(inside)) inside.classList.add(SPOILER_REVEALED_CLASS);
+  }
 
   // Botões não roubam o foco da caixa (a seleção continua visível).
   box.addEventListener('pointerdown', event => {
@@ -783,21 +915,6 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
   win.addEventListener('resize', () => {
     const map: Record<PanelName, [HTMLElement, HTMLElement]> = { lists: [listsPanel, listsButton], color: [colorPanel, colorButton], spoiler: [spoilerPanel, spoilerButton] };
     if (openPanel) { const [node, trigger] = map[openPanel]; positionPanel(node, trigger); }
-  }, { signal });
-
-  root.addEventListener('dragover', event => {
-    if (!options.onAddFiles || !event.dataTransfer || ![...event.dataTransfer.types].includes('Files')) return;
-    event.preventDefault();
-    root.classList.add('chat-composer--dragging');
-  }, { signal });
-  root.addEventListener('dragleave', event => {
-    if (!(event.relatedTarget instanceof Node) || !root.contains(event.relatedTarget)) root.classList.remove('chat-composer--dragging');
-  }, { signal });
-  root.addEventListener('drop', event => {
-    root.classList.remove('chat-composer--dragging');
-    if (!event.dataTransfer?.files.length || editor.contains(event.target as Node)) return;
-    event.preventDefault();
-    addFiles([...event.dataTransfer.files]);
   }, { signal });
 
   // Botões ---------------------------------------------------------------------------------
@@ -860,7 +977,8 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
       if (blocked()) return;
       history.record();
       closePanels();
-      const result = applySpoiler(editor, keeper.restore(), item.dataset.spoilerType as SpoilerType);
+      const type = item.dataset.spoilerType as SpoilerType;
+      const result = toggleSpoiler(editor, keeper.restore(), type, t(spoilerInsertLabels[type]));
       if (result) keeper.set(result);
       afterChange();
     }, { signal });
@@ -878,31 +996,16 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
     if (blocked()) return;
     keeper.remember();
     closePanels();
-    const seed = keeper.saved()?.toString() ?? '';
-    if (options.onRequestCode) { options.onRequestCode(seed); return; }
-    codeDialog.form.reset();
-    codeText.value = seed;
-    codeDialog.error.textContent = '';
-    openDialog(codeDialog.node);
-    codeText.focus();
-  }, { signal });
-  codeDialog.form.addEventListener('submit', event => {
-    event.preventDefault();
-    const code = codeText.value.replace(/\r\n?/g, '\n');
-    if (!code.trim()) { codeDialog.error.textContent = t('Digite algum código.'); return; }
-    closeDialog(codeDialog.node);
-    const pre = doc.createElement('pre');
-    pre.append(h(doc, 'code', { text: code }));
-    insertBlock(pre);
+    requestCode(keeper.saved()?.toString() ?? '', null);
   }, { signal });
 
-  linkButton.addEventListener('click', () => {
+  attachButton.addEventListener('click', () => {
     if (blocked()) return;
     keeper.remember();
     closePanels();
     linkDialog.form.reset();
     linkDialog.error.textContent = '';
-    linkLabel.value = keeper.saved()?.toString().trim() ?? '';
+    linkLabel.value = attachesLink ? '' : keeper.saved()?.toString().trim() ?? '';
     openDialog(linkDialog.node);
     linkUrl.focus();
   }, { signal });
@@ -911,6 +1014,12 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
     const href = safeHref(linkUrl.value);
     if (!href) { linkDialog.error.textContent = t('Por enquanto só aceitamos links HTTP/HTTPS.'); return; }
     closeDialog(linkDialog.node);
+    if (options.onAttachLink) {
+      // O app mostra o anexo com setAttachments; o texto da mensagem não muda.
+      keeper.restore();
+      options.onAttachLink({ url: href, name: linkLabel.value.trim() || linkName(href) });
+      return;
+    }
     history.record();
     const range = keeper.restore();
     const anchor = doc.createElement('a');
@@ -928,14 +1037,7 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
   }, { signal });
   pollButton?.addEventListener('click', () => { if (!blocked()) options.onCreatePoll?.(); }, { signal });
   emojiButton?.addEventListener('click', () => { keeper.remember(); closePanels(); if (!blocked()) options.onRequestEmoji?.(emojiButton); }, { signal });
-  gifButton?.addEventListener('click', () => { keeper.remember(); closePanels(); if (!blocked()) options.onRequestGif?.(gifButton); }, { signal });
   mentionButton.addEventListener('click', () => { if (blocked()) return; keeper.remember(); mentionMenu.openFromButton(keeper.saved()); }, { signal });
-  attachButton?.addEventListener('click', () => { openFilePicker(); }, { signal });
-  fileInput.addEventListener('change', () => {
-    const files = [...(fileInput.files ?? [])];
-    fileInput.value = '';
-    addFiles(files);
-  }, { signal });
   sendButton.addEventListener('click', () => { void submit(); }, { signal });
   contextCancel.addEventListener('click', () => {
     if (editing !== null) options.onCancelEditing?.();
@@ -982,12 +1084,11 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
       tray.setDisabled(sending || disabled);
       updateUi();
     },
-    setAttachmentSpoiler(active: boolean, type: SpoilerType) { tray.setSpoiler(active, type); },
     setReply(value) { reply = value ? { authorName: value.authorName, content: value.content } : null; renderContext(); },
     setEditing(label) { editing = label; renderContext(); },
     setFeedback(message) { setFeedbackText(message, false); },
     setNotice(message) { notice.textContent = message ?? ''; },
-    setMentionOptions(list: readonly MentionOption[]) { mentionMenu.setOptions(list); },
+    setMentionOptions(list: readonly MentionOption[]) { mentionMenu.setOptions(list); paintRoleMentions(); },
     insertEmoji(emoji: EmojiInsert) {
       if (blocked() || !emoji.text) return;
       history.record();
@@ -1004,15 +1105,8 @@ export function createChatComposer(host: HTMLElement, options: ChatComposerOptio
       insertNodes([node], range);
       afterChange();
     },
-    insertCode(markdown: string) {
-      if (blocked()) return;
-      const { language, theme, code } = parseCodeFence(markdown);
-      const pre = doc.createElement('pre');
-      if (language) pre.setAttribute('data-language', language.toLowerCase());
-      if (theme) pre.setAttribute('data-theme', theme.toLowerCase());
-      pre.append(h(doc, 'code', { text: code }));
-      insertBlock(pre);
-    },
+    insertCode(markdown: string) { insertCodeMarkdown(markdown); },
+    cancelCode() { cancelCode(); },
     saved: () => keeper.saved(),
     destroy() {
       if (destroyed) return;

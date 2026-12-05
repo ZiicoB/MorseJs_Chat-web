@@ -2,7 +2,11 @@ import { copyFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
-/** Build da biblioteca: ESM, com React externo; o CSS vai sem mudanças para dist/styles.css. */
+/**
+ * Build da biblioteca: ESM, com React e Shiki externos; o CSS vai sem mudanças para dist/styles.css.
+ * O Shiki fica fora do dist: o bundler do app resolve os import() dinâmicos e só baixa cada parte
+ * quando o primeiro bloco de código aparece.
+ */
 export default defineConfig({
   publicDir: false,
   plugins: [{
@@ -23,7 +27,7 @@ export default defineConfig({
       formats: ['es'],
     },
     rolldownOptions: {
-      external: ['react', 'react/jsx-runtime', 'react-dom'],
+      external: ['react', 'react/jsx-runtime', 'react-dom', /^shiki(\/|$)/, /^pdfjs-dist(\/|$)/],
     },
   },
 });

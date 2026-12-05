@@ -40,9 +40,12 @@ type Gesture =
   | { kind: 'resize'; item: Mark; start: Point };
 
 export interface ImageEditorRequest {
+  /** Endereço que pode ser desenhado e salvo (veja `editableImage`). */
   src: string;
   name: string;
   onSave(image: Blob): void | Promise<void>;
+  /** Chamado ao fechar, salvando ou não. */
+  onClose?: (() => void) | undefined;
 }
 
 const copyMark = (mark: Mark): Mark => ({ ...mark, a: { ...mark.a }, b: { ...mark.b }, points: mark.points.map(point => ({ ...point })) });
@@ -640,10 +643,12 @@ export class ImageEditor {
       if (typeof dialog.close === 'function') dialog.close(); else dialog.removeAttribute('open');
     }
     const origin = this.origin;
+    const request = this.request;
     this.request = null;
     this.source = null;
     this.origin = null;
     if (origin instanceof HTMLElement && origin.isConnected) origin.focus();
+    request?.onClose?.();
   }
 
   private async apply(): Promise<void> {
@@ -687,7 +692,11 @@ export class ImageEditor {
       this.saving = false;
       this.close();
     } catch (error) {
-      parts.status.textContent = error instanceof Error && error.message ? error.message : this.t('Não foi possível salvar a imagem. Tente novamente.');
+      // Erros do navegador (em inglês) não aparecem: só as frases do próprio editor.
+      const blocked = error instanceof DOMException && error.name === 'SecurityError';
+      const own = error instanceof Error && !(error instanceof DOMException) && error.message;
+      parts.status.textContent = blocked ? this.t('Este site não permite salvar esta imagem.')
+        : own ? error.message : this.t('Não foi possível salvar a imagem. Tente novamente.');
     } finally {
       this.saving = false;
       buttons.forEach(([node, disabled]) => { node.disabled = disabled; });

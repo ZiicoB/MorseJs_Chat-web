@@ -4,7 +4,12 @@
  * Agrupa mensagens seguidas do mesmo autor, no mesmo contexto, com até 10 minutos entre
  * elas e no mesmo dia do fuso exibido. Respostas e citações sempre começam um grupo.
  * Sem prévias de link: nada de miniaturas externas nem serviços de terceiros.
+ *
+ * A resposta mostra a seta e o trecho da mensagem original; o clique leva até ela. As reações são
+ * botões: o clique põe ou tira a reação de quem está usando (o app guarda o estado).
  */
+
+import { createIcon } from '../src/icons';
 
 const TEN_MINUTES = 10 * 60 * 1000;
 
@@ -15,7 +20,13 @@ export interface ListAuthor {
   avatarUrl?: string | null | undefined;
 }
 
-export interface ListReaction { emoji: string; count: number; label?: string | undefined }
+export interface ListReaction {
+  emoji: string;
+  count: number;
+  label?: string | undefined;
+  /** Quem está usando reagiu com este emoji. */
+  mine?: boolean | undefined;
+}
 
 export interface ListMessage {
   id?: string | undefined;
@@ -91,6 +102,9 @@ export interface MessageListOptions<M extends ListMessage> {
   timeZone?: string | undefined;
 }
 
+/** Quanto tempo a mensagem original fica destacada depois de ir até ela. */
+const HIGHLIGHT_MS = 2000;
+
 export class MessageList<M extends ListMessage = ListMessage> {
   private messages: Prepared<M>[] = [];
   private readonly rows = new Map<string, HTMLElement>();
@@ -102,6 +116,26 @@ export class MessageList<M extends ListMessage = ListMessage> {
     const zone = options.timeZone ? { timeZone: options.timeZone } : {};
     this.timeFormat = new Intl.DateTimeFormat('pt-BR', { ...zone, hour: '2-digit', minute: '2-digit' });
     this.dateFormat = new Intl.DateTimeFormat('pt-BR', { ...zone, dateStyle: 'long', timeStyle: 'short' });
+    // Clicar no trecho da mensagem respondida leva até a original.
+    root.addEventListener('click', event => {
+      const reply = (event.target as Element | null)?.closest<HTMLElement>('.message-reply[data-reply-to]');
+      if (reply?.dataset.replyTo) this.scrollToMessage(reply.dataset.replyTo);
+    });
+  }
+
+  /** Rola até a mensagem e a destaca por um instante. Devolve false se ela não está na lista. */
+  scrollToMessage(id: string): boolean {
+    const row = this.rows.get(id);
+    if (!row) return false;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    row.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+    row.tabIndex = -1;
+    row.focus({ preventScroll: true });
+    row.classList.remove('message--highlight');
+    row.getBoundingClientRect(); // recomeça a animação se a pessoa clicar de novo
+    row.classList.add('message--highlight');
+    window.setTimeout(() => { row.classList.remove('message--highlight'); }, HIGHLIGHT_MS);
+    return true;
   }
 
   get items(): readonly M[] { return this.messages; }
@@ -158,8 +192,21 @@ export class MessageList<M extends ListMessage = ListMessage> {
     body.append(meta);
 
     if (message.replyTo) {
-      const reply = node('div', 'message-reply');
-      reply.append(node('strong', '', message.replyTo.authorName ?? 'Resposta'), message.replyTo.text ? ` · ${message.replyTo.text}` : ' à mensagem anterior');
+      // A seta roxa aponta para o trecho da mensagem original; o clique leva até ela.
+      const target = message.replyTo.id;
+      const reply = target ? node('button', 'message-reply') : node('div', 'message-reply');
+      const replyAuthor = message.replyTo.authorName ?? 'Resposta';
+      const arrow = createIcon(document, 'reply');
+      arrow.classList.add('message-reply-arrow');
+      const text = node('span', 'message-reply-text');
+      text.append(node('strong', '', replyAuthor), message.replyTo.text ? ` · ${message.replyTo.text}` : ' à mensagem anterior');
+      reply.append(arrow, text);
+      if (reply instanceof HTMLButtonElement && target) {
+        reply.type = 'button';
+        reply.dataset.replyTo = target;
+        reply.title = 'Ir para a mensagem original';
+        reply.setAttribute('aria-label', `Ir para a mensagem de ${replyAuthor}${message.replyTo.text ? `: ${message.replyTo.text}` : ''}`);
+      }
       body.append(reply);
     }
 
@@ -178,11 +225,32 @@ export class MessageList<M extends ListMessage = ListMessage> {
       for (const reaction of message.reactions) {
         const count = Math.floor(reaction.count);
         if (!Number.isFinite(count) || count <= 0) continue;
-        const badge = node('span', 'message-reaction', `${reaction.emoji} ${String(count)}`);
-        badge.setAttribute('aria-label', `${reaction.label ?? reaction.emoji}: ${String(count)} ${count === 1 ? 'reação' : 'reações'}`);
+        // Botão: o clique põe ou tira a reação de quem está usando.
+        const badge = node('button', 'message-reaction');
+        badge.type = 'button';
+        badge.dataset.action = 'react';
+        badge.dataset.id = message.id;
+        badge.dataset.emoji = reaction.emoji;
+        const mine = reaction.mine === true;
+        badge.setAttribute('aria-pressed', String(mine));
+        const name = reaction.label ?? reaction.emoji;
+        badge.setAttribute('aria-label', `${name}: ${String(count)} ${count === 1 ? 'reação' : 'reações'}${mine ? ', inclusive a sua' : ''}`);
+        badge.title = mine ? `Tirar sua reação (${name})` : `Reagir com ${name}`;
+        badge.append(node('span', 'message-reaction-emoji', reaction.emoji), node('span', 'message-reaction-count', String(count)));
         reactions.append(badge);
       }
-      if (reactions.hasChildNodes()) body.append(reactions);
+      if (reactions.hasChildNodes()) {
+        // Ao lado das reações, o botão para escolher outra.
+        const add = node('button', 'message-reaction message-reaction--add');
+        add.type = 'button';
+        add.dataset.action = 'react-menu';
+        add.dataset.id = message.id;
+        add.title = 'Adicionar reação';
+        add.setAttribute('aria-label', 'Adicionar reação');
+        add.append(createIcon(document, 'smile'));
+        reactions.append(add);
+        body.append(reactions);
+      }
     }
 
     const compact = node('time', 'message-time-compact', clock);

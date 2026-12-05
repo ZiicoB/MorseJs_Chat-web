@@ -31,6 +31,7 @@
       </div>
       <section id="messages" class="messages" role="log" aria-label="Mensagens de demonstração" aria-live="polite" hidden></section>
       <p id="typing" class="typing" role="status"></p>
+      <p id="history-status" class="chat-composer__visually-hidden" role="status"></p>
       <section class="compose-area" aria-label="Escrever mensagem">
         <div id="composer"></div>
         <div class="composer-footer">
@@ -54,25 +55,7 @@
       <div class="demo-note"><span class="demo-dot"></span>Prévia do compositor <span>·</span> Mensagens enviadas ficam apenas nesta página.</div>
     </main>
 
-    <aside class="members-panel" aria-label="Painel de membros">
-      <h2>Painel de membros</h2>
-      <p class="demo-hint">Segunda instância do compositor, num painel estreito (cerca de 320 px).</p>
-      <section id="side-messages" class="messages messages--compact" role="log" aria-label="Conversa direta de exemplo" hidden></section>
-      <div id="side-composer"></div>
-    </aside>
   </div>
 
-  <div id="emoji-panel" class="emoji-panel" role="dialog" aria-label="Emojis de exemplo" hidden>
-    <p class="emoji-title">Emojis de exemplo</p>
-    <div id="emoji-grid" class="emoji-grid"></div>
-  </div>
-
-  <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title">
-    <header class="preview-header">
-      <h2 id="preview-title"></h2>
-      <button id="preview-close" class="page-button" type="button">Fechar</button>
-    </header>
-    <div id="preview-body" class="preview-body"></div>
-  </dialog>
 </body>
 </html>

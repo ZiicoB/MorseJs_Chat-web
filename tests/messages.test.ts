@@ -56,8 +56,8 @@ describe('MESSAGES', () => {
 
     const { composer, root } = mount({
       translate, maxLength: 10, folds: true, mentionOptions: [{ id: 'u1', name: 'Ana', kind: 'user' }],
-      onAddFiles: vi.fn(), onRequestEmoji: vi.fn(), onRequestGif: vi.fn(), onCreatePoll: vi.fn(), onEditedImage: vi.fn(),
-      onAttachmentSpoilerChange: vi.fn(), onPreviewAttachment: vi.fn(), onRemoveAttachment: vi.fn(),
+      onRequestEmoji: vi.fn(), onCreatePoll: vi.fn(), onEditedImage: vi.fn(),
+      onAttachmentSpoilerChange: vi.fn(), onRemoveAttachment: vi.fn(),
     });
     composer.setValue('123456789');
     composer.setReply({ authorName: 'Bruno', content: 'oi' });

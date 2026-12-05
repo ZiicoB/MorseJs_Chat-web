@@ -91,6 +91,12 @@ export class MentionMenu {
 
   get isOpen(): boolean { return this.mode !== null; }
 
+  /** Cor do cargo (das opções do app), para pintar a menção: `#rrggbb` ou null. */
+  roleColor(id: string): string | null {
+    const option = this.options.find(item => item.kind === 'role' && item.id === id);
+    return normalizeHexColor(option?.color);
+  }
+
   setOptions(options: readonly MentionOption[]): void {
     // O app pode ser JavaScript sem tipos: confere os dados em tempo de execução.
     this.options = options.filter(option => {

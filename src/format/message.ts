@@ -104,6 +104,8 @@ export function countGraphemes(text: string): number {
 /** Atributos que o compositor usa no editor para os elementos especiais. */
 export const EDITOR_ATTRIBUTES = {
   ui: 'data-editor-ui',
+  /** Cartão do bloco de código: só o `<pre>` de dentro é gravado. */
+  code: 'data-code-card',
   mention: 'data-mention-token',
   emoji: 'data-emoji',
   color: 'data-color',
@@ -291,6 +293,11 @@ function serializeNode(node: Node, tokens: Token[], context: Context): void {
   const element = node as HTMLElement;
   const tag = element.tagName;
   if (element.hasAttribute(EDITOR_ATTRIBUTES.ui)) return;
+  if (element.hasAttribute(EDITOR_ATTRIBUTES.code)) {
+    const source = element.querySelector(':scope > pre');
+    if (source) serializeNode(source, tokens, context);
+    return;
+  }
 
   const token = element.getAttribute(EDITOR_ATTRIBUTES.mention);
   if (token !== null) {
@@ -445,6 +452,8 @@ export interface ParseOptions {
   createMention?: ((mention: ParsedMention, token: string) => HTMLElement) | undefined;
   /** Cria a estrutura editável do bloco retrátil. */
   createFold?: ((collapsed: boolean) => FoldParts) | undefined;
+  /** Troca cada `<pre>` (já filtrado pela lista de permissões) pelo bloco de código do editor. */
+  createCode?: ((source: HTMLPreElement) => HTMLElement) | undefined;
   /** Transforma URLs do texto simples em `<a href>`. Padrão: true. */
   linkify?: boolean | undefined;
 }
@@ -545,6 +554,15 @@ export function parseMessage(value: string, options: ParseOptions = {}): ParsedM
   for (const span of parsed.querySelectorAll<HTMLElement>(`span[${EDITOR_ATTRIBUTES.color}]`)) {
     const color = span.getAttribute(EDITOR_ATTRIBUTES.color);
     if (color) span.style.color = color;
+  }
+  // Antes dos blocos retráteis, para valer também dentro deles.
+  if (options.createCode) {
+    for (const pre of [...parsed.querySelectorAll('pre')]) {
+      // O bloco adota o próprio <pre>: marca o lugar antes de trocar.
+      const marker = doc.createComment('');
+      pre.replaceWith(marker);
+      marker.replaceWith(options.createCode(pre));
+    }
   }
   if (options.folds && options.createFold) {
     const create = options.createFold;

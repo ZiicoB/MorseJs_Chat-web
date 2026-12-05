@@ -5,7 +5,7 @@
  * mais recentes chegam por useRef, sem recriar o compositor a cada render. O estado que o
  * app controla (anexos, resposta, edição, avisos…) é repassado pelos métodos `set…`.
  *
- * Opções de estrutura (id, folds, maxLength, accept, textColors, translate e a presença
+ * Opções de estrutura (id, folds, maxLength, textColors, translate e a presença
  * dos botões opcionais) valem na montagem; para trocá-las, mude a `key` do componente.
  */
 
@@ -17,7 +17,6 @@ import type { ChatComposerController, ChatComposerOptions, ComposerAttachment, M
 export interface ChatComposerProps extends ChatComposerOptions {
   className?: string | undefined;
   attachments?: readonly ComposerAttachment[] | undefined;
-  attachmentSpoiler?: { active: boolean; type: SpoilerType } | undefined;
   reply?: { authorName: string; content: string } | null | undefined;
   editing?: string | null | undefined;
   feedback?: string | null | undefined;
@@ -32,8 +31,8 @@ type CallbackKey = {
 }[keyof ChatComposerOptions];
 
 const OPTIONAL_CALLBACKS = [
-  'onChange', 'onTyping', 'onAddFiles', 'onRemoveAttachment', 'onPreviewAttachment', 'onEditedImage',
-  'onAttachmentSpoilerChange', 'onRequestEmoji', 'onRequestGif', 'onRequestCode', 'onCreatePoll',
+  'onChange', 'onTyping', 'onAttachLink', 'onRemoveAttachment', 'onEditedImage', 'imageProxy',
+  'onAttachmentSpoilerChange', 'onRequestEmoji', 'onRequestCode', 'onCreatePoll',
   'onCancelReply', 'onCancelEditing',
 ] as const satisfies readonly Exclude<CallbackKey, 'onSubmit' | 'translate'>[];
 
@@ -59,8 +58,6 @@ export function ChatComposer(props: ChatComposerProps): React.JSX.Element {
       lang: initial.lang,
       initialValue: initial.initialValue,
       maxLength: initial.maxLength,
-      maxAttachments: initial.maxAttachments,
-      accept: initial.accept,
       textColors: initial.textColors,
       mentionOptions: initial.mentionOptions,
       folds: initial.folds,
@@ -81,7 +78,6 @@ export function ChatComposer(props: ChatComposerProps): React.JSX.Element {
     assignRef(initial.ref, controller);
     const state = latest.current;
     if (state.attachments) controller.setAttachments(state.attachments);
-    if (state.attachmentSpoiler) controller.setAttachmentSpoiler(state.attachmentSpoiler.active, state.attachmentSpoiler.type);
     if (state.reply) controller.setReply(state.reply);
     if (state.editing) controller.setEditing(state.editing);
     if (state.feedback) controller.setFeedback(state.feedback);
@@ -94,12 +90,9 @@ export function ChatComposer(props: ChatComposerProps): React.JSX.Element {
     };
   }, []);
 
-  const { attachments, attachmentSpoiler, reply, editing, feedback, notice, disabled, mentionOptions, ariaLabel, placeholder } = props;
+  const { attachments, reply, editing, feedback, notice, disabled, mentionOptions, ariaLabel, placeholder } = props;
 
   useEffect(() => { if (attachments) controllerRef.current?.setAttachments(attachments); }, [attachments]);
-  useEffect(() => {
-    if (attachmentSpoiler) controllerRef.current?.setAttachmentSpoiler(attachmentSpoiler.active, attachmentSpoiler.type);
-  }, [attachmentSpoiler?.active, attachmentSpoiler?.type]);
   useEffect(() => { controllerRef.current?.setReply(reply ?? null); }, [reply]);
   useEffect(() => { controllerRef.current?.setEditing(editing ?? null); }, [editing]);
   useEffect(() => { controllerRef.current?.setFeedback(feedback ?? null); }, [feedback]);

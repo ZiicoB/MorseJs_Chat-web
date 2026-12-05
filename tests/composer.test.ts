@@ -128,7 +128,7 @@ describe('envio', () => {
   });
 
   it.each(['analyzing', 'error'] as const)('bloqueia o envio com anexo em %s', async phase => {
-    const { composer, editor, root, onSubmit } = mount({ onAddFiles: vi.fn() });
+    const { composer, editor, root, onSubmit } = mount();
     composer.setValue('legenda');
     composer.setAttachments([attachment({ phase, error: phase === 'error' ? 'Arquivo recusado.' : undefined })]);
     const send = buttonByLabel(root, 'Enviar mensagem');
@@ -210,7 +210,7 @@ describe('formatação', () => {
     composer.setValue('x');
     selectText(editor.firstChild as Text, 0, 1);
     buttonByLabel(root, 'Inserir código').click();
-    expect(onRequestCode).toHaveBeenCalledWith('x');
+    expect(onRequestCode).toHaveBeenCalledWith('x', null);
     composer.insertCode('```ts:vitesse-dark\nconst a = 1;\n```');
     expect(composer.getValue()).toBe(`${RICH_PREFIX}<pre data-language="ts" data-theme="vitesse-dark"><code>const a = 1;</code></pre>`);
   });
@@ -243,9 +243,8 @@ describe('formatação', () => {
     expect([...editor.querySelectorAll('img')].map(img => img.getAttribute('src'))).toEqual(['/emojis/local.png']);
   });
 
-  it('colar só leva HTML limpo e manda arquivos para onAddFiles', () => {
-    const onAddFiles = vi.fn();
-    const { composer, editor } = mount({ onAddFiles });
+  it('colar só leva HTML limpo e ignora arquivos', () => {
+    const { composer, editor } = mount();
     caretAtEnd(editor);
     // O jsdom não tem DataTransfer: um substituto com o que o compositor lê.
     const clipboard = (items: Record<string, string>, files: File[] = []): Pick<DataTransfer, 'files' | 'getData'> => ({
@@ -265,8 +264,8 @@ describe('formatação', () => {
     expect(editor.querySelector('script, img, [style], [onclick]')).toBeNull();
 
     paste(clipboard({}, [new File(['x'], 'a.txt', { type: 'text/plain' })]));
-    expect(onAddFiles).toHaveBeenCalledTimes(1);
     expect(composer.getValue()).toBe(`${RICH_PREFIX}<strong>forte</strong>`);
+    expect(document.querySelector('input[type="file"]')).toBeNull();
   });
 });
 
@@ -329,24 +328,31 @@ describe('menções', () => {
 });
 
 describe('anexos, resposta e avisos', () => {
-  it('desenha os cartões a partir do estado e repassa as ações', () => {
+  it('desenha os cartões a partir do estado e repassa as ações, sem Visualizar', () => {
     const onRemoveAttachment = vi.fn();
-    const onPreviewAttachment = vi.fn();
     const onAttachmentSpoilerChange = vi.fn();
-    const { composer, root } = mount({ onAddFiles: vi.fn(), onRemoveAttachment, onPreviewAttachment, onAttachmentSpoilerChange, maxAttachments: 2 });
+    const { composer, root } = mount({ onRemoveAttachment, onAttachmentSpoilerChange, onEditedImage: vi.fn() });
     composer.setAttachments([attachment({ phase: 'analyzing' }), attachment({ id: 'a2', name: 'doc.pdf', phase: 'error', error: 'Arquivo recusado.', canSpoil: false })]);
     expect(root.textContent).toContain('Analisando…');
     expect(root.textContent).toContain('Arquivo recusado.');
     expect(root.textContent).toContain('PDF');
-    expect(root.querySelector('.chat-composer__attachment-drop')).toBeNull();
     buttonByLabel(root, 'Remover doc.pdf').click();
     expect(onRemoveAttachment).toHaveBeenCalledWith('a2');
-    buttonByLabel(root, 'Visualizar foto.png').click();
-    expect(onPreviewAttachment).toHaveBeenCalledWith('a1');
+    buttonByLabel(root, 'Ocultar foto.png').click();
     buttonByLabel(root, '18+').click();
-    expect(onAttachmentSpoilerChange).toHaveBeenCalledWith(true, '18plus');
-    composer.setAttachments([attachment()]);
-    expect(root.querySelector('.chat-composer__attachment-drop')).not.toBeNull();
+    expect(onAttachmentSpoilerChange).toHaveBeenCalledWith('a1', '18plus');
+    // Não existe mais o grupo de aviso para todos os anexos.
+    expect(root.querySelector('.chat-composer__attachment-spoiler')).toBeNull();
+    expect(root.textContent).not.toContain('Aviso nos anexos');
+    // Imagem, vídeo ou arquivo: nunca há botão Visualizar nem bloco para adicionar arquivos.
+    composer.setAttachments([
+      attachment({ previewUrl: 'blob:foto' }),
+      attachment({ id: 'a3', name: 'video.mp4', previewUrl: 'blob:video' }),
+      attachment({ id: 'a4', name: 'doc.pdf', canSpoil: false }),
+    ]);
+    expect(root.querySelector('[aria-label^="Visualizar"], [title="Visualizar"]')).toBeNull();
+    expect(root.textContent).not.toContain('Adicionar arquivos');
+    expect([...root.querySelectorAll('.chat-composer__attachment-tool')].map(node => node.getAttribute('title'))).toEqual(['Ocultar', 'Marcar imagem', 'Remover', 'Ocultar', 'Remover', 'Remover']);
   });
 
   it('faixas de resposta e edição com Cancelar', () => {
@@ -374,15 +380,52 @@ describe('anexos, resposta e avisos', () => {
     expect(root.querySelector('[role="status"]')?.textContent).toBe('Modo lento: 5 s');
   });
 
-  it('botões do app só aparecem com as funções', () => {
+  it('botões do app só aparecem com as funções; não existe botão de GIF', () => {
     const plain = mount();
-    expect(plain.root.querySelector('[aria-label="Emojis e figurinhas"], [aria-label="Enviar GIF"], [aria-label="Criar enquete"], [aria-label="Anexar arquivos"], [aria-label="Bloco retrátil"]')).toBeNull();
+    expect(plain.root.querySelector('[aria-label="Emojis e figurinhas"], [aria-label="Criar enquete"], [aria-label="Bloco retrátil"]')).toBeNull();
     const onRequestEmoji = vi.fn();
-    const full = mount({ onRequestEmoji, onRequestGif: vi.fn(), onCreatePoll: vi.fn(), onAddFiles: vi.fn(), folds: true });
+    const full = mount({ onRequestEmoji, onCreatePoll: vi.fn(), folds: true });
+    expect(full.root.querySelector('[aria-label*="GIF"], [title*="GIF"]')).toBeNull();
+    // O botão de emojis e figurinhas fica à direita do "Mencionar alguém" e só chama o app.
     const emoji = buttonByLabel(full.root, 'Emojis e figurinhas');
+    expect(emoji.closest('.chat-composer__toolbar')).toBeNull();
+    expect(emoji.previousElementSibling?.getAttribute('aria-label')).toBe('Mencionar alguém');
+    expect(emoji.closest('.chat-composer__actions')).not.toBeNull();
     emoji.click();
     expect(onRequestEmoji).toHaveBeenCalledWith(emoji);
     expect(buttonByLabel(full.root, 'Bloco retrátil')).toBeTruthy();
+  });
+
+  it('o clipe só aceita links: abre "Anexar por link" e insere o link no texto', () => {
+    const { composer, editor, root } = mount();
+    caretAtEnd(editor);
+    const clip = buttonByLabel(root, 'Anexar por link');
+    expect(clip.closest('.chat-composer__row')).not.toBeNull();
+    expect(root.querySelectorAll('.chat-composer__toolbar [aria-label="Anexar por link"]')).toHaveLength(0);
+    expect(root.querySelector('input[type="file"]')).toBeNull();
+    clip.click();
+    const dialog = [...root.querySelectorAll('dialog')].find(node => node.open);
+    const [url, label] = [...(dialog?.querySelectorAll('input') ?? [])];
+    if (!dialog || !url || !label) throw new Error('janela de link não abriu');
+    url.value = 'ftp://arquivo.zip';
+    dialog.querySelector('form')?.requestSubmit();
+    expect(dialog.textContent).toContain('Por enquanto só aceitamos links HTTP/HTTPS.');
+    url.value = 'https://exemplo.com/video.mp4';
+    label.value = 'vídeo';
+    dialog.querySelector('form')?.requestSubmit();
+    expect(dialog.open).toBe(false);
+    // O espaço depois do link deixa o cursor pronto para continuar digitando.
+    expect(composer.getValue()).toBe(`${RICH_PREFIX}<a href="https://exemplo.com/video.mp4">vídeo</a> `);
+  });
+
+  it('soltar arquivos na caixa não anexa nada', () => {
+    const { composer, editor } = mount();
+    composer.setValue('oi');
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { files: [new File(['x'], 'a.png')], getData: () => '' } });
+    editor.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(composer.getValue()).toBe('oi');
   });
 });
 
@@ -423,7 +466,7 @@ describe('destroy()', () => {
       calls.push({ target: this, signal: typeof options === 'object' ? options.signal : undefined });
       original.call(this, type, listener, options);
     });
-    const { composer, host } = mount({ onAddFiles: vi.fn(), onRequestEmoji: vi.fn(), folds: true, mentionOptions: [] });
+    const { composer, host } = mount({ onRequestEmoji: vi.fn(), folds: true, mentionOptions: [] });
     spy.mockRestore();
     expect(calls.length).toBeGreaterThan(20);
     const withoutSignal = calls.filter(call => !call.signal);

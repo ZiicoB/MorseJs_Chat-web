@@ -76,14 +76,50 @@
 .message:hover .message-time-compact,
 .message:focus-within .message-time-compact { opacity: 1; }
 
+/* Resposta: a seta roxa (virada para a mensagem) e o trecho da original; o clique leva até ela. */
 .message-reply {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
   min-width: 0;
-  padding-left: 8px;
-  border-left: 2px solid var(--tc-accent);
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--tc-text-muted);
+  font: inherit;
   font-size: 12px;
   line-height: 22px;
+  text-align: left;
 }
+
+button.message-reply { cursor: pointer; }
+
+button.message-reply:hover,
+button.message-reply:focus-visible { color: var(--tc-text); }
+
+button.message-reply:focus-visible { border-radius: 4px; outline: 2px solid var(--tc-accent); outline-offset: 1px; }
+
+.message-reply-arrow {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--tc-accent);
+  transform: scaleX(-1);
+}
+
+.message-reply-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A mensagem original, ao chegar nela pelo clique na resposta. */
+.message--highlight { animation: message-highlight 2s ease-out; }
+
+@keyframes message-highlight {
+  0%,
+  40% { background: color-mix(in srgb, var(--tc-accent) 18%, transparent); }
+  100% { background: transparent; }
+}
+
+.message:focus { outline: none; }
 
 .message-content { min-width: 0; font-size: 14px; line-height: 22px; overflow-wrap: anywhere; }
 
@@ -94,38 +130,57 @@
   color: var(--tc-accent-text);
 }
 
-.message-content pre {
+/* Bloco de código: usa as classes do bloco da caixa (.chat-composer__code…), só para leitura. */
+.message-code {
+  max-width: 720px;
   margin: 6px 0;
-  padding: 10px 12px;
-  border: 1px solid var(--tc-border);
-  border-radius: 8px;
-  background: var(--tc-inset-bg);
-  font: 13px/1.6 Consolas, monospace;
-  white-space: pre-wrap;
 }
+
+.message-code .chat-composer__code-button { font-family: inherit; }
+
+.message-code .chat-composer__icon { width: 14px; height: 14px; }
 
 .message-content ul,
 .message-content ol { margin: 4px 0; padding-left: 24px; }
 
 .message-content a { color: var(--tc-link); }
 
+/* Menção: o selo da caixa; o de cargo usa a cor do cargo (--chat-composer-role-color). */
 .message-content [data-mention-token] {
   padding: 0 4px;
   border-radius: 4px;
-  background: var(--tc-accent-soft);
-  color: var(--tc-accent-text);
+  background: color-mix(in srgb, var(--chat-composer-role-color, var(--tc-accent)) 16%, transparent);
+  color: var(--chat-composer-role-color, var(--tc-accent-text));
   font-weight: 600;
+  user-select: text;
 }
 
-.message-content [data-spoiler] {
+/* Spoiler (mesmo efeito do compositor): as letras somem e as partículas do canvas ficam no
+   lugar. Na leitura, o mouse não revela: tocar ou clicar revela de vez. */
+.message-dust {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.message-content [data-spoiler="true"] {
+  padding: 0 1px;
+  -webkit-text-fill-color: transparent;
   border-radius: 4px;
-  background: var(--tc-text-muted);
-  color: transparent;
+  /* stylelint-disable-next-line property-no-vendor-prefix -- o Safari ainda precisa do prefixo */
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition:
+    -webkit-text-fill-color 0.3s,
+    background-color 0.3s;
 }
 
-.message-content [data-spoiler].is-revealed { background: var(--tc-accent-soft); color: inherit; cursor: auto; }
+.message-content [data-spoiler="true"].is-revealed {
+  -webkit-text-fill-color: currentcolor;
+  background-color: color-mix(in srgb, currentcolor 10%, transparent);
+  cursor: auto;
+}
 
 .message-content details {
   margin: 6px 0;
@@ -145,7 +200,7 @@
   position: relative;
   display: grid;
   gap: 2px;
-  min-width: 0;
+  min-width: min(200px, 100%);
   max-width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--tc-border);
@@ -154,36 +209,127 @@
   font-size: 12px;
 }
 
-.message-file--image { padding: 0; overflow: hidden; border: 0; background: transparent; }
+.message-file--image,
+.message-file--video { padding: 0; overflow: hidden; border: 0; background: transparent; }
 
 .message-file img { display: block; max-width: min(320px, 100%); max-height: 240px; border-radius: 8px; }
 
+/* Imagem enviada: o clique abre o editor de imagens (ampliar, mover e marcar).
+   Largura em px no botão (sem porcentagem): a moldura encolhe até a imagem. */
+.message-image { display: block; max-width: 320px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: zoom-in; }
+
+.message-image img { max-width: 100%; }
+
+@media (width <= 480px) {
+  .message-image { max-width: 100%; }
+}
+
+.message-image:focus-visible { outline: 2px solid var(--tc-accent); outline-offset: 2px; }
+
+/* Largura em px no vídeo (sem porcentagem): o quadro encolhe até o vídeo, e o olho fica no canto dele. */
+.message-file video { display: block; width: 100%; max-width: 480px; max-height: 360px; border-radius: 8px; background: var(--tc-black); }
+
+/* Arquivo: ícone, nome e tamanho (ou domínio); o cartão abre o arquivo. */
+.message-file-body { display: flex; align-items: center; gap: 10px; min-width: 0; color: inherit; text-decoration: none; }
+
+.message-file-body .chat-composer__icon { width: 28px; height: 28px; color: var(--tc-accent-text); }
+
+.message-file-texts { display: grid; gap: 2px; min-width: 0; }
+
+.message-file-texts strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+a.message-file-body:hover strong { text-decoration: underline; }
+
 .message-file-size { color: var(--tc-text-muted); }
 
-.message-file-spoiler {
+/* Vídeo do YouTube: miniatura com o play; o clique troca pelo player. */
+.message-youtube { position: relative; display: block; padding: 0; border: 0; background: none; cursor: pointer; }
+
+.message-youtube img,
+.message-file--youtube iframe { display: block; width: 480px; max-width: 100%; height: auto; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; object-fit: cover; }
+
+.message-youtube-play {
   position: absolute;
-  inset: 0;
+  top: 50%;
+  left: 50%;
   display: grid;
   place-items: center;
-  border: 0;
-  border-radius: inherit;
-  background: var(--tc-backdrop);
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tc-black) 60%, transparent);
   color: var(--tc-white);
-  font-weight: 700;
-  cursor: pointer;
-  backdrop-filter: blur(16px);
+  transform: translate(-50%, -50%);
 }
+
+.message-youtube-play .chat-composer__icon { width: 22px; height: 22px; margin-left: 3px; }
 
 .message-reactions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 
+/* Reação: botão; a sua fica destacada, e o clique põe ou tira. */
 .message-reaction {
-  padding: 2px 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
   border: 1px solid var(--tc-border);
   border-radius: 8px;
   background: var(--tc-surface-raised);
+  color: var(--tc-text-muted);
+  font: inherit;
   font-size: 12px;
   line-height: 18px;
+  cursor: pointer;
 }
+
+.message-reaction:hover { border-color: var(--tc-accent-muted); color: var(--tc-text); }
+
+.message-reaction:focus-visible { outline: 2px solid var(--tc-accent); outline-offset: 1px; }
+
+.message-reaction[aria-pressed="true"] {
+  border-color: var(--tc-accent);
+  background: var(--tc-accent-soft);
+  color: var(--tc-accent-text);
+  font-weight: 600;
+}
+
+.message-reaction-emoji { font-size: 14px; }
+
+.message-reaction--add { padding: 2px 6px; }
+
+.message-reaction--add .chat-composer__icon { width: 16px; height: 16px; }
+
+/* Escolha da reação (abre pelo "Reagir" ou pelo + ao lado das reações). */
+.reaction-picker {
+  position: fixed;
+  inset: auto;
+  gap: 2px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--tc-menu-border);
+  border-radius: 12px;
+  background: var(--tc-menu-bg);
+  box-shadow: var(--tc-shadow-sm);
+}
+
+.reaction-picker:popover-open { display: flex; }
+
+.reaction-picker-option {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 20px;
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+
+.reaction-picker-option:hover,
+.reaction-picker-option:focus-visible { background: var(--tc-menu-item-hover); outline: none; transform: scale(1.15); }
 
 .message-actions {
   position: absolute;
@@ -199,7 +345,8 @@
 }
 
 .message:hover .message-actions,
-.message:focus-within .message-actions { display: flex; }
+.message:focus-within .message-actions,
+.message--picking .message-actions { display: flex; }
 
 .message-actions button {
   padding: 3px 8px;
